@@ -166,7 +166,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --group interop
-      - run: uv run --group interop pytest -q tests/python/test_torch.py tests/python/test_jax.py tests/python/test_device_tv.py
+      # The whole suite: the framework and PyProximal tests of the other files
+      # skip in the python job, which installs none of them.
+      - run: uv run --group interop pytest -q
 
   wheels:
     name: Wheels ${{ matrix.os }}
@@ -178,8 +180,8 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-14, macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: pypa/cibuildwheel@v3.1
-      - uses: actions/upload-artifact@v4
+      - uses: pypa/cibuildwheel@c923d83ad9c1bc00211c5041d0c3f73294ff88f6  # v3.1.4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: wheels-${{ matrix.os }}
           path: wheelhouse/*.whl
@@ -208,7 +210,7 @@ jobs:
             echo "No library or build changes: the aarch64 wheel is not built."
           fi
       - if: steps.changes.outputs.build == 'true'
-        uses: pypa/cibuildwheel@v3.1
+        uses: pypa/cibuildwheel@c923d83ad9c1bc00211c5041d0c3f73294ff88f6  # v3.1.4
 
   sdist:
     name: Source distribution
@@ -224,7 +226,7 @@ jobs:
           version=$(tar xzf dist/*.tar.gz -O --wildcards '*/PKG-INFO' | sed -n 's/^Version: //p')
           test "${GITHUB_REF_NAME}" = "v${version}" || {
             echo "tag ${GITHUB_REF_NAME} does not match version ${version}"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: sdist
           path: dist/*.tar.gz
@@ -240,9 +242,9 @@ jobs:
     environment: { name: testpypi, url: "https://test.pypi.org/p/fastprox" }
     permissions: { id-token: write }
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with: { path: dist, merge-multiple: true }
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with: { repository-url: "https://test.pypi.org/legacy/" }
 
   publish-pypi:
@@ -253,6 +255,6 @@ jobs:
     environment: { name: pypi, url: "https://pypi.org/p/fastprox" }
     permissions: { id-token: write }
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with: { path: dist, merge-multiple: true }
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

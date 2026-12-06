@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- CI and release workflows (audit of 2026-12-06). The documentation site deploys on each version tag, the one that publishes to PyPI, rather than on a GitHub release: none was made after 1.0.1, so the site stayed at 1.0.1 through 1.0.6. The `interop` job runs the whole test suite with PyTorch, JAX and PyProximal installed; it ran three files, and 37 framework tests in the others, all of `test_pyproximal.py` among them, ran nowhere. The actions that build and publish the wheels are pinned to commits. The `profile` workflow compiles again (it lacked `-Isrc` and `parallel.cpp` since 2026-10-23).
+
+### Removed
+
+- The `variants` workflow and `bench/tv_variants.cpp`, which no longer compiled (4 of the 17 operator sources) and last ran on 2026-10-16; their results stay in docs/benchmarks.md.
+
 ### Fixed
 
 - SCAD (`SCAD`, `GroupSCAD`) on its linear piece when the concavity a is close to its bound 1 + γw (found by the nightly fuzz run, 2026-11-04): at λ = γ = 32.502 and a − 1 − γ = 1.8e-12, the prox of x = −1089 was −1.8e12, and already at a − 1 − γ = 1e-9 (λ = γ = 1) the prox of 1.3 was 2. The piece was evaluated as x + γ(x/D − λa/D), D = a − 1 − γ (the form of math audit M6), which subtracts two terms of size x/D, the second with relative error ε·a/D. It is now the soft rule plus a bounded step, (x − γλ) + γq with q = (x − (1 + γ)λ)/D in [0, λ], accurate to ε·x·(a − 1)/D, the map's own conditioning. Its derivative (a − 1)/D, formerly 1/(1 − γ/(a − 1)), is now correct to rounding. ∂z/∂γ, ∂z/∂λ and ∂z/∂a are computed from the same q. Elsewhere on the piece the prox moves by a few ulps, mostly closer to the exact value: at a = 3.7, at most 4 ulps, against exact rational arithmetic within 0.9 ulp where the old form was within 3.6. The prox's speed is unchanged.

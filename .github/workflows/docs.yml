@@ -1,15 +1,15 @@
 # The documentation site (mkdocs.yml): built strictly on every pull request
-# and push to master, deployed to GitHub Pages on each release and on
-# demand. The Python reference is read from the sources (no build of the
-# extension).
+# and push to master, deployed to GitHub Pages on each version tag (the
+# tag that publishes to PyPI; GitHub releases were not made after 1.0.1, and
+# the site stayed there) and on demand. The Python reference is read from
+# the sources (no build of the extension).
 name: docs
 
 on:
   pull_request:
   push:
     branches: [master]
-  release:
-    types: [published]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -26,13 +26,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv run --only-group docs mkdocs build --strict
-      - if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+      - if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     permissions:
