@@ -677,3 +677,23 @@ def test_zero_threshold_groups_are_identity():
     assert list(op.jvp(ctx, np.ones(2))) == [1.0, 1.0]
     gx, grads = op.vjp(ctx, np.array([1.0, -2.0]))
     assert list(gx) == [1.0, -2.0] and grads.gamma == 0.0 and np.all(grads.params == 0.0)
+
+
+def test_zero_radius_at_the_origin():
+    """A ball of radius 0 is {0}: its projection has J = 0 at x = 0 as
+    elsewhere, and the prox of 0 * max |x| is the identity there too (audit of
+    2026-12-06). x = 0 counted as inside the ball, which gave J = I for the
+    l2 and l1 balls and J = 0 for l-inf, opposite to every x != 0."""
+    x, dx = np.zeros(3), np.array([0.3, -0.7, 1.1])
+    for op, J in ((fp.L2Ball(0.0), 0.0), (fp.L1Ball(0.0), 0.0), (fp.LInf(0.0), 1.0),
+                  (fp.L2Ball(np.array([0.0])), 0.0)):
+        for point in (x, 1e-9 * dx):
+            p = point.reshape(1, 3) if isinstance(op, fp.L2Ball) else point  # one radius per row needs rows
+            d = dx.reshape(p.shape)
+            z, ctx = op.prox(p, keep=True)
+            np.testing.assert_array_equal(op.jvp(ctx, d), J * d)
+            np.testing.assert_array_equal(op.vjp(ctx, d)[0], J * d)
+            np.testing.assert_array_equal(ctx.structure().project(d), J * d)
+    op = fp.LInf(1.0)  # a zero step: the identity
+    z, ctx = op.prox(x, 0.0, keep=True)
+    np.testing.assert_array_equal(op.jvp(ctx, dx), dx)

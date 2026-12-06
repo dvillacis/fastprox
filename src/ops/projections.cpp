@@ -479,10 +479,13 @@ struct L2Ball final : RowOp<L2Ball> {
     template <class T>
     int64_t structure(const T *x, const T *, const uint8_t *, int64_t n, double, RowStruct &s,
                       void *, int64_t row) const noexcept {
-        for (int64_t i = 0; i < n; ++i) s.state[i] = FP_ENTRY_FREE;
+        const double r = rad(row);
+        // Radius 0: the set is {0} and J = 0, also at x = 0 (m = 0 <= r).
+        bool origin = r == 0.0;
+        for (int64_t i = 0; i < n && origin; ++i) origin = static_cast<double>(x[i]) == 0.0;
+        for (int64_t i = 0; i < n; ++i) s.state[i] = origin ? FP_ENTRY_ZERO : FP_ENTRY_FREE;
         const int64_t k = singletons(s, n);
         if (!s.constraint) return k;
-        const double r = rad(row);
         with_norm(x, n, [=, &s](double m, double t) {
             if (m <= r * t) return 0;
             if (s.coef)
@@ -498,7 +501,8 @@ struct L2Ball final : RowOp<L2Ball> {
         const double r = rad(row);
         with_norm_dot(x, dx, n, [=](double m, double t, double ud) {
             if (m <= r * t) {
-                if (dz != dx) std::memcpy(dz, dx, static_cast<size_t>(n) * sizeof(T));
+                if (r == 0.0) std::fill(dz, dz + n, T(0));  // the set {0}: J = 0 at x = 0 too
+                else if (dz != dx) std::memcpy(dz, dx, static_cast<size_t>(n) * sizeof(T));
                 return;
             }
             const double inv = 1.0 / m;
@@ -515,7 +519,8 @@ struct L2Ball final : RowOp<L2Ball> {
         const double r = rad(row);
         with_norm_dot(x, g, n, [=](double m, double t, double ug) {
             if (m <= r * t) {
-                if (gx != g) std::memcpy(gx, g, static_cast<size_t>(n) * sizeof(T));
+                if (r == 0.0) std::fill(gx, gx + n, T(0));
+                else if (gx != g) std::memcpy(gx, g, static_cast<size_t>(n) * sizeof(T));
                 return;
             }
             const double inv = 1.0 / m;
@@ -684,8 +689,10 @@ double l1_threshold(const T *x, int64_t n, const Vec &w, double radius, void *sc
         if (nan) return kL1NaN;
         // Finite entries whose norm overflows: certainly outside the ball.
     }
-    if (norm1 <= radius) return kL1Inside;
+    // Radius 0 first: the ball is {0}, also for x = 0, which is not inside
+    // it (the l1 ball's Jacobian is 0 there, and l-inf's prox the identity).
     if (radius == 0.0) return HUGE_VAL;
+    if (norm1 <= radius) return kL1Inside;
     auto a = [x](int64_t i) { return std::fabs(static_cast<double>(x[i])); };
     if (weighted) {
         int64_t *v = static_cast<int64_t *>(scr);
