@@ -43,20 +43,23 @@
 namespace fp {
 namespace maxflow {
 
-template <class T>
+// G: the arc structure, Graph or any type with its members n, m, first, head,
+// sister and arc (anisotropic TV's certificate builds one in its workspace).
+template <class T, class G = Graph>
 class EIBFS {
   public:
     enum : uint8_t { kFree = 0, kSource = 1, kSink = 2 };
 
     // Bytes of working memory for graph g, at the alignment of max_align_t.
-    static size_t bytes(const Graph &g) noexcept {
-        const size_t n = static_cast<size_t>(g.n), m2 = 2 * static_cast<size_t>(g.m);
+    static size_t bytes(const G &g) noexcept { return bytes(g.n, g.m); }
+    static size_t bytes(int64_t nodes, int64_t edges) noexcept {
+        const size_t n = static_cast<size_t>(nodes), m2 = 2 * static_cast<size_t>(edges);
         return rnd(sizeof(T) * n) + 2 * rnd(sizeof(T) * m2) + 9 * rnd(sizeof(Index) * n) + 3 * rnd(n);
     }
 
     // mem: bytes(g) bytes aligned to alignof(std::max_align_t), kept by the
     // caller for the life of this object.
-    EIBFS(const Graph &g, void *mem) noexcept : g_(g) {
+    EIBFS(const G &g, void *mem) noexcept : g_(g) {
         const size_t n = static_cast<size_t>(g.n), m2 = 2 * static_cast<size_t>(g.m);
         char *c = static_cast<char *>(mem);
         tr_ = reinterpret_cast<T *>(c);
@@ -98,6 +101,18 @@ class EIBFS {
         const Index a = g_.arc[e];
         r_[a] = r_uv;
         r_[g_.sister[a]] = r_vu;
+    }
+
+    // Between solves: f more units of flow along arc a, from its tail to
+    // head[a] (negative: back), within the residuals; the ends' terminals
+    // move with it.
+    void push_arc(Index a, T f) noexcept {
+        const Index b = g_.sister[a];
+        r_[a] -= f;
+        r_[b] += f;
+        tr_[g_.head[b]] -= f;
+        tr_[g_.head[a]] += f;
+        if (track_) (f > 0 ? p_[a] : p_[b]) += f > 0 ? f : -f;
     }
 
     // After a solve: kSource for the nodes reachable from an excess in the
@@ -351,7 +366,7 @@ class EIBFS {
         }
     }
 
-    const Graph &g_;
+    const G &g_;
     T *tr_, *r_, *p_;  // terminal residuals, arc residuals, pushed along each arc
     Index *d_, *par_, *cur_;
     Index *list_[4];  // front and next lists of S and T

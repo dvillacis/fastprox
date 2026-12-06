@@ -125,8 +125,9 @@ class DerivInfo(NamedTuple):
     with four fields): the residual and iterations of an iterative solve
     (isotropic TV's conjugate gradients; 0 for derivatives in closed form),
     whether the derivative is exact at the saved point, and the smoothing
-    used where it is not. Anisotropic TV is exact once its polish certified
-    the regions, graph TV when no part was stopped by ``tol``, tree TV and
+    used where it is not. Anisotropic TV is exact once a max-flow certified
+    the regions of its polished point (the polish's own gap test accepted
+    wrong regions before), graph TV when no part was stopped by ``tol``, tree TV and
     the operators in closed form always; isotropic TV caps its curvature at
     $\gamma / \mu$ with $\mu$ = ``smoothing`` (in the units of $x$), which
     vanishes with the gap. ``ctx.refine`` or ``refine=`` make it exact or
@@ -596,7 +597,7 @@ def _steps(step, conj, op, shape, axis):
 def _vec(v):
     if v is None:
         return None
-    return np.ascontiguousarray(v, dtype=np.float64).reshape(-1)
+    return np.array(v, dtype=np.float64).reshape(-1)  # a copy: the caller may change v later
 
 
 class AccuracyWarning(UserWarning):

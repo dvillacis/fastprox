@@ -544,3 +544,27 @@ def test_no_join_without_a_penalty():
         assert _nreg(ctx) == xx.size
         np.testing.assert_array_equal(_jac(op, ctx, xx.shape), np.eye(xx.size))
 
+
+
+@pytest.mark.filterwarnings("ignore::fastprox.AccuracyWarning")
+@pytest.mark.parametrize("shape,tol", [((32, 32), 1e-6), ((8, 8, 8), 1e-6), ((32, 32), 1e-8)])
+def test_exact_means_the_regions_of_the_solution(shape, tol):
+    """deriv.exact is a certificate (audit of 2026-12-06): where it is set,
+    the vjp is graph TV's on the same grid. It was the polish's acceptance,
+    which took regions merged across a small jump: 7 of the 26 solves
+    reported exact here at (32, 32) and tol 1e-6 had a wrong Jacobian."""
+    rng = np.random.default_rng(3)
+    aniso, graph = fp.TVAniso(len(shape)), fp.GraphTV(int(np.prod(shape)), _grid_edges(shape))
+    exact = 0
+    for _ in range(40):
+        x = rng.standard_normal(shape)
+        gamma = 10 ** rng.uniform(-1.5, 0)
+        g = rng.standard_normal(shape)
+        _, ca = aniso.prox(x, gamma, keep=True, tol=tol)
+        va, _ = aniso.vjp(ca, g)
+        if not ca.deriv.exact:
+            continue
+        exact += 1
+        _, cg = graph.prox(x.ravel(), gamma, keep=True, tol=0)
+        np.testing.assert_allclose(va.ravel(), graph.vjp(cg, g.ravel())[0], atol=1e-9)
+    assert exact >= 10  # the certificate still passes right regions

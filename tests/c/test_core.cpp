@@ -5745,7 +5745,8 @@ static void test_structure_rows() {
         fp_op_free(op);
         // Sorted l1 with weights (2, 1, 0.5, 0) at (-1, 4, 3.5, 0): sorted
         // |x| - w = (2, 2.5, 0.5, 0) pools entries 1 and 2; entry 0 alone;
-        // entry 3 at 0.
+        // entry 3 at 0 with a zero threshold, where the map is the identity:
+        // FREE, a region of its own.
         double sw[4] = {2.0, 1.0, 0.5, 0.0};
         int64_t four = 4;
         fp_array swa = {sw, FP_F64, 1, &four, nullptr, FP_DEVICE_CPU};
@@ -5757,8 +5758,8 @@ static void test_structure_rows() {
         IntArr<int8_t> s4({1, 4}, FP_I8, 9), st4({1, 4}, FP_I8, 9);
         CHECK_OK(fp_workspace_states(ws, &st4.a, nullptr));
         CHECK_OK(fp_workspace_regions(ws, &l4.a, &s4.a, &nreg, 1));
-        CHECK(st4.data == (std::vector<int8_t>{FP_ENTRY_FREE, FP_ENTRY_FREE, FP_ENTRY_FREE, FP_ENTRY_ZERO}));
-        CHECK(nreg == 2 && l4.data == (std::vector<int32_t>{0, 1, 1, -1}) && s4.data == (std::vector<int8_t>{-1, 1, 1, 0}));
+        CHECK(st4.data == (std::vector<int8_t>{FP_ENTRY_FREE, FP_ENTRY_FREE, FP_ENTRY_FREE, FP_ENTRY_FREE}));
+        CHECK(nreg == 3 && l4.data == (std::vector<int32_t>{0, 1, 1, 2}) && s4.data == (std::vector<int8_t>{-1, 1, 1, 1}));
         check_row_structure(op, FP_STRUCT_PROJECTOR, ws, y, false, "sorted l1 by hand");
         fp_workspace_free(ws);
         fp_op_free(op);

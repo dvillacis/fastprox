@@ -503,6 +503,9 @@ struct fp_op {
     // inside one image, and of the structure saved for derivatives.
     virtual size_t image_bytes(const int64_t *) const noexcept { return 0; }
     virtual size_t image_thread_bytes(const int64_t *) const noexcept { return 0; }
+    // More bytes of work, after image_bytes(shape), in a workspace that
+    // keeps the point (c.save is given only there).
+    virtual size_t image_keep_bytes(const int64_t *) const noexcept { return 0; }
     virtual size_t struct_bytes(const int64_t *) const noexcept { return 0; }
     // Returns a RowStatus. Fills c.gap, c.iters, c.converged.
     virtual int prox_image(const float *, float *, fp::ImageCall &) const noexcept { return fp::kRowOk; }

@@ -22,7 +22,9 @@
 // box gives the hyperplane and half-space projections of Lemma 6.26.
 //
 // Derivatives: F holds the entries strictly inside the box after the shift
-// (an entry exactly on a bound counts as free, as for the box). From
+// (an entry exactly on a bound counts as free, as for the box, unless no
+// entry with a_i != 0 is strictly inside: phi is then flat at the root or
+// the root is a breakpoint, and such entries take their bound). From
 // sum_i (da_i z_i + a_i dz_i) = db,
 //   dmu = (sum_F a_i (dx_i - mu da_i) + sum_lo a_i dlo_i + sum_hi a_i dhi_i
 //          + sum_i da_i z_i - db) / |a_F|^2,
@@ -228,11 +230,22 @@ inline void plane_project_at(const Plane &p, bool ineq, const double *x, T *z, i
     double mu = 0.0;
     const double start = n >= kSampleMin && !p.unbounded ? plane_start<S>(p, x, n, bp) : kInf;
     const bool active = plane_solve<S>(p, ineq, x, n, bp, mu, start);
+    bool inner = false;  // an entry with a_i != 0 strictly inside its bounds
     for (int64_t i = 0; i < n; ++i) {
         const double v = x[i] - mu * p.A(i), l = p.Ls<S>(i), h = p.Hs<S>(i);
         z[i] = static_cast<T>(S ? std::ldexp(clip(v, l, h), k) : clip(v, l, h));  // back by 2^k
         if (code) code[i] = (v < l || (v == l && l == h)) ? kLoE : (v > h ? kHiE : kFreeE);
+        inner = inner || (p.A(i) != 0.0 && v > l && v < h);
     }
+    // With no such entry the root is not unique or sits at a breakpoint, and
+    // the entries on a bound do not move with x on the piece where mu is
+    // inside its interval: they take their bound's state, not FREE.
+    if (code && active && !inner && !p.unbounded)
+        for (int64_t i = 0; i < n; ++i) {
+            const double v = x[i] - mu * p.A(i);
+            if (code[i] != kFreeE || p.A(i) == 0.0) continue;
+            code[i] = v == p.Ls<S>(i) ? kLoE : kHiE;
+        }
     if (code && !active) code[0] |= kInactive;
 }
 

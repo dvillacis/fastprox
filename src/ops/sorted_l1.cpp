@@ -18,7 +18,9 @@
 // tangents within the block, d|z|/dgamma is minus the block's mean weight,
 // and d|z|/dw_k is -gamma / |B| for each weight position k in B; the block
 // at value 0 has zero derivatives (|x| at the threshold counts as
-// thresholded, as for soft thresholding). The saved code marks the first
+// thresholded, as for soft thresholding), except where its thresholds
+// gamma w_k are 0: the map is the identity there, also at x = 0, with zero
+// derivatives in gamma and w (as for soft). The saved code marks the first
 // entry of every block in sorted order (1), and the derivatives sort the
 // saved x again into their scratch.
 //
@@ -118,15 +120,20 @@ struct SortedL1 final : RowOp<SortedL1> {
     }
 
     // Calls f(s, e) for every block of sorted positions [s, e) whose value is
-    // positive; the order is rebuilt from the saved x into scr.
-    template <class T, class F>
-    static void active_blocks(const T *x, const T *z, const uint8_t *code, int64_t n, void *scr, F &&f) {
+    // positive, and id(i) for every entry of a block at 0 whose thresholds
+    // gamma w_k are 0: x_i = 0 there and the map is the identity, as for soft
+    // thresholding. The order is rebuilt from the saved x into scr.
+    template <class T, class F, class I>
+    void active_blocks(const T *x, const T *z, const uint8_t *code, int64_t n, double gamma, void *scr, F &&f,
+                       I &&id) const {
         Key *key = static_cast<Key *>(scr);
         order(x, n, key);
         int64_t s = 0;
         for (int64_t k = 1; k <= n; ++k)
             if (k == n || code[key[k].i]) {
                 if (z[key[s].i] != 0) f(key, s, k);
+                else if (!(gamma * wk(s) > 0.0))  // nonincreasing weights: the whole block
+                    for (int64_t j = s; j < k; ++j) id(key[j].i);
                 s = k;
             }
     }
@@ -138,7 +145,7 @@ struct SortedL1 final : RowOp<SortedL1> {
     // labels are then renumbered in that order (the scratch past the keys:
     // the labels there when not asked for, then the map).
     template <class T>
-    int64_t structure(const T *x, const T *z, const uint8_t *code, int64_t n, double, RowStruct &s,
+    int64_t structure(const T *x, const T *z, const uint8_t *code, int64_t n, double gamma, RowStruct &s,
                       void *scr) const noexcept {
         int64_t *label = s.label ? s.label : reinterpret_cast<int64_t *>(static_cast<Key *>(scr) + n);
         int64_t *map = reinterpret_cast<int64_t *>(static_cast<Key *>(scr) + n) + n;
@@ -150,7 +157,7 @@ struct SortedL1 final : RowOp<SortedL1> {
         no_constraint(s, n);
         // label[i]: the smallest row position among the FREE entries of i's
         // block, the block's key.
-        active_blocks(x, z, code, n, scr, [&](const Key *key, int64_t b, int64_t e) {
+        active_blocks(x, z, code, n, gamma, scr, [&](const Key *key, int64_t b, int64_t e) {
             int64_t first = n;
             for (int64_t k = b; k < e; ++k)
                 if (x[key[k].i] != 0) first = std::min(first, key[k].i);
@@ -162,6 +169,10 @@ struct SortedL1 final : RowOp<SortedL1> {
                 label[i] = first;
                 if (s.sign) s.sign[i] = v > 0 ? 1 : -1;
             }
+        }, [&](int64_t i) {  // zero threshold: a region of its own
+            s.state[i] = FP_ENTRY_FREE;
+            label[i] = i;
+            if (s.sign) s.sign[i] = 1;
         });
         int64_t r = 0;
         for (int64_t i = 0; i < n; ++i)
@@ -176,7 +187,7 @@ struct SortedL1 final : RowOp<SortedL1> {
     void jvp(const T *x, const T *z, const uint8_t *code, const T *dx, T *dz, int64_t n, double gamma,
              double dgamma, const double *dp, void *scr) const noexcept {
         for (int64_t i = 0; i < n; ++i) dz[i] = T(0);
-        active_blocks(x, z, code, n, scr, [&](const Key *key, int64_t s, int64_t e) {
+        active_blocks(x, z, code, n, gamma, scr, [&](const Key *key, int64_t s, int64_t e) {
             double num = 0.0;
             for (int64_t k = s; k < e; ++k) {
                 const int64_t i = key[k].i;
@@ -188,7 +199,7 @@ struct SortedL1 final : RowOp<SortedL1> {
                 const int64_t i = key[k].i;
                 dz[i] = static_cast<T>(sgn(static_cast<double>(x[i])) * m);
             }
-        });
+        }, [&](int64_t i) { dz[i] = dx[i]; });
     }
 
     template <class T>
@@ -196,7 +207,7 @@ struct SortedL1 final : RowOp<SortedL1> {
              double *acc, void *scr) const noexcept {
         for (int64_t i = 0; i < n; ++i) gx[i] = T(0);
         const int64_t P = nparams();
-        active_blocks(x, z, code, n, scr, [&](const Key *key, int64_t s, int64_t e) {
+        active_blocks(x, z, code, n, gamma, scr, [&](const Key *key, int64_t s, int64_t e) {
             double G = 0.0, W = 0.0;
             for (int64_t k = s; k < e; ++k) {
                 G += sgn(static_cast<double>(x[key[k].i])) * static_cast<double>(g[key[k].i]);
@@ -209,7 +220,7 @@ struct SortedL1 final : RowOp<SortedL1> {
                 acc[w.size() == 1 ? 0 : k] -= gamma * m;
             }
             acc[P] -= G * (W / len);  // the step: minus the block's mean weight
-        });
+        }, [&](int64_t i) { gx[i] = g[i]; });
     }
 };
 

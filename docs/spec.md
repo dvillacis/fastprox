@@ -650,7 +650,7 @@ The constraint is reported scaled so that each unit's largest |a\_i| is 1: the s
 | Sum of the k largest | FREE; for absolute values with the sum constraint inactive, ZERO at the level (z = 0 there) | the entries at the shared level are one region, σ = +1 (sign(x\_i) for absolute values); entries below the level and at the cap are singletons | — | PROJECTOR | stored |
 | Hyperplane, half-space, each with a box | LOWER, UPPER on the bounds (lo\_i = hi\_i: LOWER), FREE inside | singletons | the hyperplane, and the half-space when active: a\_i on the FREE entries (none when they are all 0) | PROJECTOR | stored |
 | Isotonic regression | FREE | the pooled blocks | — | PROJECTOR; WEIGHTED with unequal weights | stored (block starts) |
-| Sorted ℓ1 | ZERO on the block at 0, FREE | the blocks with z ≠ 0, σ\_i = sign(x\_i) | — | PROJECTOR | stored; a re-sort, O(n log n) |
+| Sorted ℓ1 | ZERO on the block at 0, FREE (also at 0 where the threshold γw\_k is 0) | the blocks with z ≠ 0, σ\_i = sign(x\_i); a zero-threshold entry at 0 alone, σ\_i = 1 | — | PROJECTOR | stored; a re-sort, O(n log n) |
 | 1D TV (weighted) | FREE | the segments (an edge with a jump or a zero weight separates) | — | PROJECTOR | stored (edge codes) |
 | 1D TV ball | FREE | inside: singletons; on the sphere: the segments of the 1D TV prox at γ\* | on the sphere: a = Dᵀ(w ⊙ sign(Dz)), with sign 0 where there is no jump (none when its segment means are all 0, as at α = 0) | PROJECTOR | stored |
 | 1D TV with ℓ2 of differences | FREE | dual inside its ball (‖u₀‖ ≤ γ, the boundary included): the pieces between zero weights; otherwise singletons, from the prox's classification and not from the saved z (SCD review S2) | — | CURVED | stored (inside flag) |

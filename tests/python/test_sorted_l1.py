@@ -146,3 +146,28 @@ def test_spectral_check_and_eigh():
     lam, q = np.linalg.eigh(a)
     want = (q * ref.sorted_l1(lam, 0.3, w)) @ q.T
     np.testing.assert_allclose(z, want, atol=1e-12)
+
+
+def test_zero_threshold_is_the_identity():
+    """An entry at 0 whose threshold gamma w_k is 0 moves with x, as for soft
+    thresholding (audit of 2026-12-06): it counted as thresholded, with a
+    zero derivative."""
+    x, ones = np.array([3.0, 0.0, 0.5]), np.ones(3)
+    op = fp.SortedL1([1.0, 0.0, 0.0])
+    z, ctx = op.prox(x, keep=True)
+    np.testing.assert_array_equal(z, [2.0, 0.0, 0.5])
+    np.testing.assert_array_equal(op.jvp(ctx, ones), ones)
+    soft = fp.Soft(1.0, weights=[1.0, 0.0, 0.0])
+    np.testing.assert_array_equal(op.jvp(ctx, ones), soft.jvp(soft.prox(x, keep=True)[1], ones))
+    gx, grads = op.vjp(ctx, ones)
+    np.testing.assert_array_equal(gx, ones)
+    assert grads.weights[2] == 0.0  # one-sided in w at w = 0, x = 0: no derivative claimed
+    h = 1e-6
+    for i in range(3):
+        e = np.eye(3)[i]
+        np.testing.assert_allclose((op.prox(x + h * e) - op.prox(x - h * e)) / (2 * h), e, atol=1e-9)
+    st = ctx.structure()
+    np.testing.assert_array_equal(st.project(ones), ones)
+    op0 = fp.SortedL1([1.0, 0.5, 0.2])
+    _, c0 = op0.prox(x, 0.0, keep=True)  # gamma = 0: the identity everywhere
+    np.testing.assert_array_equal(op0.jvp(c0, ones), ones)
