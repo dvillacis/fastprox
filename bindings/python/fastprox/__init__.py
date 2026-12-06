@@ -596,7 +596,7 @@ def _steps(step, conj, op, shape, axis):
 def _vec(v):
     if v is None:
         return None
-    return np.ascontiguousarray(v, dtype=np.float64).reshape(-1)
+    return np.array(v, dtype=np.float64).reshape(-1)  # a copy: the caller may change v later
 
 
 class AccuracyWarning(UserWarning):

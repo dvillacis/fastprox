@@ -399,7 +399,9 @@ struct TVIso final : ImageOp<TVIso> {
         } else {
             fdpg(g, c, wa, d, z, u, v, part);
         }
-        if (c.save) save(g, c, wa, d, z, na >= 1 ? c.dual : nullptr, na >= 2);
+        // One axis with pixel weights also went through fdpg: its z is not
+        // exactly piecewise constant, so the flat set comes from the dual.
+        if (c.save) save(g, c, wa, d, z, na >= 1 ? c.dual : nullptr, na >= 2 || (na == 1 && !alpha.empty()));
         if (e) {  // back to the input's scale; the saved structure stays at the solved one
             scale2(z, N, e);
             scale2(q, k * N, e);

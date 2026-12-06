@@ -47,3 +47,23 @@ def test_pyproximal_inputs():
     assert op.prox(np.arange(5, dtype=np.float16), 1.0).dtype == np.float64
     with pytest.raises(TypeError, match="complex"):
         op.prox(np.ones(5, complex), 1.0)
+
+
+def test_weights_are_copied():
+    """The operator keeps its own weights (audit of 2026-12-06): the Python
+    side aliased the caller's array, so an in-place update changed the
+    parameter gradients while the prox kept the old weights."""
+    x, g = np.array([3.0, -4.0, 2.0, 0.1]), np.ones(4)
+    w = np.array([1.0, 2.0, 0.5, 1.0])
+    for op in (fp.Soft(0.5, weights=w), fp.L1Box(0.5, -5.0, 5.0, weights=w), fp.Lq(0.5, 0.5, weights=w)):
+        z, ctx = op.prox(x, keep=True)
+        before = op.vjp(ctx, g)[1].lam
+        w[:] = 10.0
+        assert op.vjp(ctx, g)[1].lam == before
+        np.testing.assert_array_equal(op.prox(x), z)
+        w[:] = [1.0, 2.0, 0.5, 1.0]
+    iso = fp.Isotonic(weights=w)
+    zi, ci = iso.prox(x, keep=True)
+    before = ci.structure().project(g)
+    w[:] = 10.0
+    np.testing.assert_array_equal(iso.prox(x, keep=True)[1].structure().project(g), before)

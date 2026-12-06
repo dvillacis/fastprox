@@ -1042,7 +1042,7 @@ makes each unit's largest $|a_i|$ equal to 1.
 | Maximum, sum of the $k$ largest | FREE (absolute values with the sum constraint inactive: ZERO at the level) | the entries at the shared level (signed for absolute values); singletons | — | PROJECTOR |
 | Hyperplane, half-space, with a box | LOWER, UPPER on the bounds, FREE | singletons | the hyperplane, and the half-space when active: $a_i$ on the FREE entries | PROJECTOR |
 | Isotonic regression | FREE | the pooled blocks | — | PROJECTOR; WEIGHTED with unequal weights (SCD pair: the Euclidean $P$, not `s.project`; see above) |
-| Sorted ℓ1 | ZERO on the block at 0, FREE | the blocks, $\sigma_i = \operatorname{sign}(x_i)$ | — | PROJECTOR |
+| Sorted ℓ1 | ZERO on the block at 0, FREE (also at 0 where the threshold $\gamma w_k$ is 0) | the blocks, $\sigma_i = \operatorname{sign}(x_i)$; a zero-threshold entry at 0 alone, $\sigma_i = 1$ | — | PROJECTOR |
 | 1D TV | FREE | the segments | — | PROJECTOR |
 | 1D TV ball | FREE | inside: singletons; on the sphere: the segments | on the sphere: $D^\top(w \odot \operatorname{sign}(Dz))$ | PROJECTOR |
 | 1D TV with ℓ2 of differences | FREE | dual inside its ball, $\lVert u_0 \rVert \le \gamma$: the pieces between zero weights; else singletons (a finite root: $J$ positive definite) | — | CURVED |

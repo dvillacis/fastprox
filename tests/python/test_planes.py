@@ -311,3 +311,32 @@ def test_coefficients_of_disparate_size():
         assert np.all(np.isfinite(z)) and np.all(z <= 3.0)
         zt = fp.Hyperplane(a, 2.0**-k, -np.inf, 3.0 * 2.0**-k).prox(y)
         np.testing.assert_allclose(z, zt * t, rtol=1e-12, atol=0)
+
+
+def _jac(op, x, gamma=1.0):
+    _, ctx = op.prox(x, gamma, keep=True)
+    return np.array([op.jvp(ctx, e) for e in np.eye(x.size)]).T, ctx
+
+
+@pytest.mark.parametrize("op,x", [
+    (fp.Hyperplane(1.0, 2.0, 0.0, 1.0), np.array([1.0, 1.0, -0.5, -0.5])),      # a capped simplex, clipped
+    (fp.HalfSpace(-np.ones(3), -1.0, -1.0, 1.0), np.array([-3.0, 0.0, 0.0])),
+    (fp.SumLargest(1.0, 1), np.array([3.0, 0.0, 0.0, -1.0])),                   # lam max on a sparse x
+])
+def test_root_not_unique(op, x):
+    """Where phi is flat at the root, the entries on a bound do not move with
+    x (audit of 2026-12-06): the solver can return an end of the root's
+    interval, where they sat exactly on their bound and counted as free, and
+    the Jacobian averaged them. The map is affine near these x, so central
+    differences give the Jacobian."""
+    J, ctx = _jac(op, x)
+    h = 1e-6
+    fd = np.array([(op.prox(x + h * e) - op.prox(x - h * e)) / (2 * h) for e in np.eye(x.size)]).T
+    np.testing.assert_allclose(J, fd, atol=1e-9)
+    g = np.random.default_rng(0).normal(size=x.size)
+    np.testing.assert_allclose(op.vjp(ctx, g)[0], J.T @ g, atol=1e-14)
+
+
+def test_sum_largest_is_max_on_sparse_rows():
+    x = np.array([3.0, 0.0, 0.0, -1.0])
+    np.testing.assert_array_equal(_jac(fp.SumLargest(1.0, 1), x)[0], _jac(fp.Max(1.0), x)[0])

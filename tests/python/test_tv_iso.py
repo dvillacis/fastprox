@@ -284,3 +284,29 @@ def test_nan_image_certificate_and_dual():
     z1, _ = fp.tv_iso(xc, 0.5, warm_start=info.dual)
     z2, _ = fp.tv_iso(xc, 0.5, warm_start=np.nan_to_num(info.dual, nan=0.0))
     assert np.array_equal(z1, z2) and np.isfinite(z1).all()
+
+
+@pytest.mark.parametrize("shape,weights", [((1, 5), None), ((5, 1), None), ((3, 5), [0.0, 1.0])])
+def test_one_active_axis_with_pixel_weights(shape, weights):
+    """One active axis with pixel weights is solved iteratively, and its flat
+    set comes from the dual (audit of 2026-12-06): it was read off exact
+    zero jumps of z, which an iterative solve does not have, so the Jacobian
+    was the identity and reported exact. Against 1D TV with the same weights
+    along the active axis."""
+    rng = np.random.default_rng(2)
+    ax = 1 if shape[1] > 1 else 0
+    x = np.cumsum(rng.normal(size=shape), axis=ax)
+    pw = rng.uniform(0.5, 1.5, size=shape)
+    op = fp.TVIso(2, weights=weights, pixel_weights=pw)
+    _, ctx = op.prox(x, 0.8, keep=True, tol=1e-15, max_iter=300000)
+    rows, wr = np.moveaxis(x, ax, 1), np.moveaxis(pw, ax, 1)  # the fibers as rows
+    for r in range(rows.shape[0]):
+        tv = fp.TV1D(wr[r, :-1])
+        _, cr = tv.prox(rows[r], 0.8, keep=True)
+        for j in range(rows.shape[1]):
+            dx = np.zeros(rows.shape)
+            dx[r, j] = 1.0
+            dz = np.moveaxis(op.jvp(ctx, np.moveaxis(dx, 1, ax)), ax, 1)
+            np.testing.assert_allclose(dz[r], tv.jvp(cr, dx[r]), atol=1e-6)
+            np.testing.assert_allclose(np.delete(dz, r, 0), 0.0, atol=1e-6)
+    assert not ctx.deriv.exact
