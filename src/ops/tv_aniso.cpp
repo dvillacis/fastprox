@@ -143,9 +143,18 @@ struct TVAniso final : ImageOp<TVAniso> {
     // and partial sums per row or fiber block.
     size_t image_bytes(const int64_t *shape) const noexcept override { return work_doubles(Geom(k, shape)) * sizeof(double); }
     size_t work_doubles(const Geom &g) const noexcept {
+        return (beta.empty() ? 12 : 13) * static_cast<size_t>(g.N) + tail_doubles(g);
+    }
+    size_t tail_doubles(const Geom &g) const noexcept {
         int64_t P = g.rows();
         for (int a = 0; a < k; ++a) P = std::max(P, fiber_blocks(g, a));
-        return 12 * static_cast<size_t>(g.N) + static_cast<size_t>(P) + 8;
+        return static_cast<size_t>(P) + 8;
+    }
+    // With edge weights, the last N doubles of the working set seen from u
+    // (the prox's, 10 N + tail before it, and branch_image's whole set): the
+    // bound of the edges with a jump at each entry (structure, local_tau).
+    double *jump_degrees(const Geom &g, double *u) const noexcept {
+        return beta.empty() ? nullptr : u + 10 * g.N + tail_doubles(g);
     }
     // After it, in a workspace that keeps the point: the graph of the edges
     // inside the saved regions and the max-flow engine's memory (certify).
@@ -364,7 +373,7 @@ struct TVAniso final : ImageOp<TVAniso> {
             const Bounds tb = structure(g, c, lam, zz, u);
             // A polish accepted by its gap is a candidate: exact once the
             // saved regions are certified.
-            if (na >= 2 && c.exact) c.exact = certify(g, c, lam, d, zz, u, tb.tau0, reinterpret_cast<char *>(base + work_doubles(g)));
+            if (na >= 2 && c.exact) c.exact = certify(g, c, lam, d, zz, u, tb, reinterpret_cast<char *>(base + work_doubles(g)));
         }
         if (e) {  // back to the input's scale; the saved structure is scale-free but its gap
             scale2(zz, N, e);
@@ -982,7 +991,17 @@ struct TVAniso final : ImageOp<TVAniso> {
     // The thresholds on the jumps of z (jump_bound).
     struct Bounds {
         double tau, tau0;
+        double base = 0.0;           // local_tau: 64 eps max |d|
+        const double *dg = nullptr;  // and the bound of the edges with a jump at each entry
     };
+    // The rounding allowance at entry i. With edge weights (audit of
+    // 2026-12-06), tau0 with the bounds of the edges that have a jump at i,
+    // the boundary terms in z_i, in place of twice the image's largest: with
+    // that, one heavy edge joined real jumps anywhere in the image (beta =
+    // 1e12 on one edge of a 2 x 3 image: a Jacobian 0.75 off finite
+    // differences). An edge without a jump enters neither end's value.
+    static constexpr double kG2 = 128.0 * 2.220446049250313e-16;
+    double local_tau(const Bounds &tb, int64_t i) const noexcept { return tb.dg ? tb.base + kG2 * tb.dg[i] : tb.tau0; }
 
     // Saved for jvp/vjp: the components of the graph of flat edges and the
     // boundary sign sums S_{C,a} on every axis. Along an active axis an edge
@@ -1046,7 +1065,21 @@ struct TVAniso final : ImageOp<TVAniso> {
         double *part = u + 3 * N;
         // No jump exceeds tau when tau is above the range of z (the usual case
         // but at tiny lam_e), and then the test is skipped.
-        const Bounds tb = jump_bound(g, c, lam, z, part);
+        Bounds tb = jump_bound(g, c, lam, z, part);
+        if (double *dg = jump_degrees(g, u); dg && tb.tau0 == tb.tau0) {
+            std::fill(dg, dg + N, 0.0);
+            for (int a = 0; a < g.k; ++a) {
+                if (!(lam[a] > 0.0)) continue;
+                const int64_t s = g.S[a];
+                for (int64_t i = 0; i < N; ++i) {
+                    if (!g.has_next(i, a) || z[i] == z[i + s]) continue;
+                    const double l = le(lam, a, i, N);
+                    dg[i] += l;
+                    dg[i + s] += l;
+                }
+            }
+            tb.dg = dg;
+        }
         // The flat edges as bit a of flag[i] (in label's memory, as in the
         // polish), and the signs of the others in code[i].
         uint8_t *flag = reinterpret_cast<uint8_t *>(label);
@@ -1124,8 +1157,8 @@ struct TVAniso final : ImageOp<TVAniso> {
     // dual on those edges, so only what the polish moved is routed: first
     // along a spanning tree of each region, then by EIBFS on all regions at
     // once. A region is certified when what
-    // is left unrouted is rounding (at most |C| tau0 of excess and of
-    // deficit) and the entries its remaining excess reaches in the residual
+    // is left unrouted is rounding (at most the sum over C of the allowance,
+    // of excess and of deficit) and the entries its remaining excess reaches in the residual
     // graph are none or all of it: graph TV's trivial cut (graph_tv.cpp); a
     // proper subset is a part that the solution lifts off the region. The
     // polish's own test, a gap at most kPolishRatio of the iterate's, took
@@ -1136,10 +1169,10 @@ struct TVAniso final : ImageOp<TVAniso> {
     // Scratch: u from 3N on, after structure()'s sign codes at u + 2N (6.5 N
     // doubles for k = 3), and mem, image_keep_bytes of it.
     bool certify(const Geom &g, const ImageCall &c, const double *lam, const double *d, const double *z, double *u,
-                 double tau0, char *mem) const {
+                 const Bounds &tb, char *mem) const {
         using maxflow::Index;
         const int64_t N = g.N;
-        if (!cert_fits(g) || !(tau0 == tau0)) return false;
+        if (!cert_fits(g) || !(tb.tau0 == tb.tau0)) return false;
         const View v = view(c.save, N);
         const int32_t *label = v.label;
         const int64_t nc = *v.ncomp;
@@ -1209,7 +1242,7 @@ struct TVAniso final : ImageOp<TVAniso> {
         }, [&](int a, int64_t i, int64_t j, double l) {
             const int cf = (code[i] >> (2 * a)) & 3;
             const double sg = cf == 1 ? 1.0 : -1.0;
-            ok = ok && cf != 0 && sg * (z[i] - z[j]) >= -tau0;
+            ok = ok && cf != 0 && sg * (z[i] - z[j]) >= -std::max(local_tau(tb, i), local_tau(tb, j));
             mf.add_terminal(static_cast<Index>(i), -sg * l);
             mf.add_terminal(static_cast<Index>(j), sg * l);
         });
@@ -1256,12 +1289,12 @@ struct TVAniso final : ImageOp<TVAniso> {
             const double t = mf.terminal(static_cast<Index>(i));
             ++cnt[C];
             up[C] += mf.tree(static_cast<Index>(i)) == MF::kSource;
-            (t > 0.0 ? ex : de)[C] += std::fabs(t);
+            const double tl = local_tau(tb, i);  // each entry's share of the region's allowance
+            ex[C] += (t > 0.0 ? t : 0.0) - tl;
+            de[C] += (t < 0.0 ? -t : 0.0) - tl;
         }
-        for (int64_t C = 0; C < nc; ++C) {
-            const double lim = static_cast<double>(cnt[C]) * tau0;
-            if ((up[C] != 0 && up[C] != cnt[C]) || !(ex[C] <= lim) || !(de[C] <= lim)) return false;
-        }
+        for (int64_t C = 0; C < nc; ++C)
+            if ((up[C] != 0 && up[C] != cnt[C]) || !(ex[C] <= 0.0) || !(de[C] <= 0.0)) return false;
         return true;
     }
 
@@ -1269,6 +1302,8 @@ struct TVAniso final : ImageOp<TVAniso> {
         double lam, tau, tau0, stol;
         uint8_t bit;  // of flag
         int shift;    // of the sign in code
+        double base = 0.0;           // with edge weights: tau0 by edge, base + kG2 max(dg_i, dg_j)
+        const double *dg = nullptr;  // the jump degrees at the chunk
     };
     // structure()'s rule on the edges (i, i + S[a]) along axis a: bit a of
     // flag[i] when the edge is flat, and otherwise its sign in bits 2a and
@@ -1288,7 +1323,10 @@ struct TVAniso final : ImageOp<TVAniso> {
                 const int64_t b = oo * L * s + r0;
                 const double *wb = ba ? ba + b : nullptr;
                 const int8_t *sb = side ? side + b : nullptr;
-                auto call = [&](auto chunk) { chunk(qa + b, z + b, wb, sb, flag + b, code + b, w, L, s, rule); };
+                CodeRule rb = rule;
+                rb.base = tb.base;
+                rb.dg = tb.dg ? tb.dg + b : nullptr;
+                auto call = [&](auto chunk) { chunk(qa + b, z + b, wb, sb, flag + b, code + b, w, L, s, rb); };
                 if (!(la > 0.0)) call(code_chunk<false, false, false>);
                 else if (side) call(ba ? code_chunk<true, true, true> : code_chunk<true, false, true>);
                 else call(ba ? code_chunk<true, true, false> : code_chunk<true, false, false>);
@@ -1304,7 +1342,8 @@ struct TVAniso final : ImageOp<TVAniso> {
     static void code_chunk(const double *__restrict q, const double *__restrict z, const double *__restrict wt,
                            const int8_t *__restrict side, uint8_t *__restrict flag, uint8_t *__restrict code,
                            int64_t w, int64_t L, int64_t s, CodeRule rule) {
-        const double lam = rule.lam, tau = rule.tau, tau0 = rule.tau0, stol = rule.stol;
+        const double lam = rule.lam, tau = rule.tau, stol = rule.stol;
+        const double *__restrict dg = rule.dg;
         const bool cert = tau == tau;
         const int sh = rule.shift;
         const uint8_t bit = rule.bit;
@@ -1326,8 +1365,11 @@ struct TVAniso final : ImageOp<TVAniso> {
                     // p_e = -(sum of q_a along the fiber up to i).
                     acc[r] += q[i];
                     const double pe = -acc[r];
-                    double le = lam;
-                    if constexpr (Wt) le = lam * wt[i];
+                    double le = lam, tau0 = rule.tau0;
+                    if constexpr (Wt) {
+                        le = lam * wt[i];
+                        if (dg) tau0 = rule.base + kG2 * std::max(dg[i], dg[i + s]);
+                    }
                     const double jump = std::fabs(z[i + s] - z[i]);
                     const bool certified = cert & (le > 0.0) & (jump > tau);  // a jump at the solution too
                     // Flat: the dual strictly inside its bound, or (since 1.0.3,
@@ -1471,11 +1513,12 @@ struct TVAniso final : ImageOp<TVAniso> {
         const double range = zhi - zlo;
         const double eps = std::numeric_limits<double>::epsilon();
         const double tau0 = 64.0 * eps * (dmax + 2.0 * lmax);
-        if (!(2.0 * std::sqrt(2.0 * std::max(c.gap, 0.0)) < range)) return {none, tau0};  // tau is larger
+        const double base = 64.0 * eps * dmax;
+        if (!(2.0 * std::sqrt(2.0 * std::max(c.gap, 0.0)) < range)) return {none, tau0, base};  // tau is larger
         const double M = static_cast<double>((g.k + 1) * N);
         const double gp = std::max(c.gap, 0.0) + (M + 4.0) * eps * A;
         const double tau = 2.0 * std::sqrt(2.0 * gp) + tau0;
-        return {tau < range ? tau : none, tau0};
+        return {tau < range ? tau : none, tau0, base};
     }
 
     // ---- kinks (since 0.3) ----------------------------------------------------

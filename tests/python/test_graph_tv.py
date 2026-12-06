@@ -353,3 +353,14 @@ def test_nan_signal_certificate():
         assert np.isnan(info.gap) and info.converged and np.isnan(z[0]).all() and np.isfinite(z[1]).all()
         _, info = Op(16, e).solve(x, 0.7)
         assert np.isnan(info.gap) and info.converged and info.iters == 0
+
+
+@pytest.mark.parametrize("Op, w, x3", [(fp.GraphTV, [1e6, 1e-9], 1.2e-8), (fp.TreeTV, [1e15, 1e-3], 0.01)])
+def test_heavy_edge_does_not_join_far_jumps(Op, w, x3):
+    """The rounding allowance of an edge follows the weights at its two ends
+    (audit of 2026-12-06): from the graph's largest weighted degree, a heavy
+    edge joined a real jump on a separate pair of nodes."""
+    op = Op(4, [[0, 1], [2, 3]], weights=w)
+    z, ctx = op.prox(np.array([0.0, 1.0, 0.0, x3]), keep=True)
+    assert z[2] != z[3]
+    np.testing.assert_array_equal(op.jvp(ctx, np.array([0.0, 0.0, 1.0, 0.0])), [0.0, 0.0, 1.0, 0.0])
