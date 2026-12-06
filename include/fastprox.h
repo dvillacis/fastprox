@@ -745,8 +745,9 @@ FP_API fp_status fp_workspace_info(const fp_workspace *ws, fp_info *info);
  * FP_EINVAL before a call, after one that failed, and for other operators. */
 /* Derivatives of iterative image operators at a loose tolerance (feedback
  * U4). fp_workspace_deriv_exact says whether the derivative at the kept point
- * is exact for every image: anisotropic TV once its polish certified the
- * regions, graph TV when no part was stopped by tol, tree TV always, and
+ * is exact for every image: anisotropic TV once a max-flow certified the
+ * regions of its polished point (until 1.0.6 the polish's own gap test
+ * set the flag, and accepted wrong regions), graph TV when no part was stopped by tol, tree TV always, and
  * isotropic TV only without smoothing; smoothing is then the largest
  * curvature cap mu of isotropic TV's derivative, in the units of x (0 for the
  * others). Exact means that the saved regions are certified as the

@@ -55,12 +55,15 @@
 // solution and the gap is the dual's suboptimality alone, often orders of
 // magnitude below the gap of z(y). The polish runs at the gap checks on a
 // schedule (PolishSchedule) and ends the solve when its gap meets the target
-// and is at most kPolishRatio of the iterate's.
+// and is at most kPolishRatio of the iterate's. That test accepts a
+// candidate; whether its regions are the solution's, which the derivative
+// needs, is settled by a max-flow in each region (certify).
 //
 // SPDX-License-Identifier: MIT
 #include "core/op.hpp"
 #include "core/parallel.hpp"
 #include "core/workspace.hpp"
+#include "maxflow/eibfs.hpp"
 #include "ops/image_util.hpp"
 #include "ops/ops.hpp"
 
@@ -87,6 +90,12 @@ constexpr double kPolishEta = 1e-9;
 // while right regions give ratios below 4e-3.
 constexpr double kPolishRatio = 0.01;
 constexpr int64_t kEdgeChunk = 64;  // fibers per polish chunk along a strided axis
+
+// Arcs as maxflow::Graph keeps them, in memory of the caller.
+struct FlatGraph {
+    maxflow::Index n = 0, m = 0;
+    maxflow::Index *first = nullptr, *head = nullptr, *sister = nullptr, *arc = nullptr;
+};
 
 struct TVAniso final : ImageOp<TVAniso> {
     int k;
@@ -132,12 +141,23 @@ struct TVAniso final : ImageOp<TVAniso> {
 
     // Working set: d, z, u, y_0..2, w_0..2, the polish scratch (3N doubles),
     // and partial sums per row or fiber block.
-    size_t image_bytes(const int64_t *shape) const noexcept override {
-        const Geom g(k, shape);
+    size_t image_bytes(const int64_t *shape) const noexcept override { return work_doubles(Geom(k, shape)) * sizeof(double); }
+    size_t work_doubles(const Geom &g) const noexcept {
         int64_t P = g.rows();
         for (int a = 0; a < k; ++a) P = std::max(P, fiber_blocks(g, a));
-        return (12 * static_cast<size_t>(g.N) + static_cast<size_t>(P) + 8) * sizeof(double);
+        return 12 * static_cast<size_t>(g.N) + static_cast<size_t>(P) + 8;
     }
+    // After it, in a workspace that keeps the point: the graph of the edges
+    // inside the saved regions and the max-flow engine's memory (certify).
+    using MF = maxflow::EIBFS<double, struct FlatGraph>;
+    bool cert_fits(const Geom &g) const noexcept { return 2.0 * k * static_cast<double>(g.N) < 2147483647.0; }
+    size_t image_keep_bytes(const int64_t *shape) const noexcept override {
+        const Geom g(k, shape);
+        if (!cert_fits(g)) return 0;  // arcs are 32-bit: such an image is never certified
+        const size_t N = static_cast<size_t>(g.N), M = static_cast<size_t>(k) * N;
+        return round16((N + 1 + 5 * M) * sizeof(maxflow::Index)) + MF::bytes(g.N, static_cast<int64_t>(M)) + 16;
+    }
+    static size_t round16(size_t b) noexcept { return (b + 15) / 16 * 16; }
     // Saved structure: the number of components and the gap of the saved
     // point (for branch_image), a component label per entry, and per
     // component 1/|C| and the boundary sign sums S_{C,a} (k of them; with
@@ -340,7 +360,12 @@ struct TVAniso final : ImageOp<TVAniso> {
             if (na == 2) adbpg(g, c, act, lam, d, zz, u, y, wv, pb, part, target);
             else fdpg3(g, c, lam, d, zz, u, y, wv, pb, part, target);
         }
-        if (c.save) structure(g, c, lam, zz, u);
+        if (c.save) {
+            const Bounds tb = structure(g, c, lam, zz, u);
+            // A polish accepted by its gap is a candidate: exact once the
+            // saved regions are certified.
+            if (na >= 2 && c.exact) c.exact = certify(g, c, lam, d, zz, u, tb.tau0, reinterpret_cast<char *>(base + work_doubles(g)));
+        }
         if (e) {  // back to the input's scale; the saved structure is scale-free but its gap
             scale2(zz, N, e);
             scale2(q, k * N, e);
@@ -526,7 +551,7 @@ struct TVAniso final : ImageOp<TVAniso> {
         c.gap = std::max(gp, 0.0);
         c.iters = it;
         c.converged = gp <= target;
-        c.exact = polished;  // the regions certified; an unpolished z's are approximate
+        c.exact = polished;  // a candidate for certify(); an unpolished z's regions are approximate
     }
 
     // Three active axes (k == 3). y holds y_0..2 (y_i = -q_i), wv the
@@ -1009,8 +1034,8 @@ struct TVAniso final : ImageOp<TVAniso> {
     // (i, j) at a kink within stol, its jump within stol of 0 and its 1D dual
     // within stol of its bound, is joined for side[i] = -1 and kept apart
     // (with the sign of its dual) for +1, whatever the rule above says.
-    void structure(const Geom &g, ImageCall &c, const double *lam, const double *z, double *u,
-                   const int8_t *side = nullptr, double stol = 0.0) const {
+    Bounds structure(const Geom &g, ImageCall &c, const double *lam, const double *z, double *u,
+                     const int8_t *side = nullptr, double stol = 0.0) const {
         const int64_t N = g.N;
         const View v = view(c.save, N);
         int32_t *label = v.label;
@@ -1085,6 +1110,159 @@ struct TVAniso final : ImageOp<TVAniso> {
         });
         *v.ncomp = nc;
         *v.gap = c.gap;
+        return tb;
+    }
+
+    // Whether the saved regions are the solution's (audit of
+    // 2026-12-06): z, constant on each region up to the allowance tau0, is the
+    // prox when some dual p has z = d - sum_a D_a^T p_a with p_e = -sigma_e
+    // lam_e on the edges between regions (sigma_e the saved sign of z_i - z_j,
+    // which z's jump must not contradict beyond tau0) and |p_e| <= lam_e on
+    // the edges inside them. The second is a flow problem in each region: the
+    // entry i must send t_i = d_i - z_i + (the boundary terms at i) through
+    // inside edges of capacity lam_e both ways. It starts from the solver's
+    // dual on those edges, so only what the polish moved is routed: first
+    // along a spanning tree of each region, then by EIBFS on all regions at
+    // once. A region is certified when what
+    // is left unrouted is rounding (at most |C| tau0 of excess and of
+    // deficit) and the entries its remaining excess reaches in the residual
+    // graph are none or all of it: graph TV's trivial cut (graph_tv.cpp); a
+    // proper subset is a part that the solution lifts off the region. The
+    // polish's own test, a gap at most kPolishRatio of the iterate's, took
+    // regions merged across a jump of the size of the certified error: 7 of
+    // 26 polished solves of 32 x 32 noise at tol 1e-6 had a wrong Jacobian
+    // while reported exact. At a kink (a cut inside a region exactly tight)
+    // the answer depends on rounding and may be no. Serial, in index order.
+    // Scratch: u from 3N on, after structure()'s sign codes at u + 2N (6.5 N
+    // doubles for k = 3), and mem, image_keep_bytes of it.
+    bool certify(const Geom &g, const ImageCall &c, const double *lam, const double *d, const double *z, double *u,
+                 double tau0, char *mem) const {
+        using maxflow::Index;
+        const int64_t N = g.N;
+        if (!cert_fits(g) || !(tau0 == tau0)) return false;
+        const View v = view(c.save, N);
+        const int32_t *label = v.label;
+        const int64_t nc = *v.ncomp;
+        const uint8_t *code = reinterpret_cast<const uint8_t *>(u + 2 * N);
+        double *pe = u + 3 * N;  // p_e = -(sum of q_a along the fiber up to i), at i
+        int32_t *cnt = reinterpret_cast<int32_t *>(pe + g.k * N), *up = cnt + N, *pos = up + N;
+        double *ex = pe + g.k * N + (3 * N + 1) / 2, *de = ex + N;
+        for (int a = 0; a < g.k; ++a) {
+            if (!(lam[a] > 0.0)) continue;
+            const double *qa = c.dual + a * N;
+            double *pa = pe + a * N;
+            const int64_t s = g.S[a];
+            for (int64_t i = 0; i < N; ++i) pa[i] = (g.coord(i, a) ? pa[i - s] : 0.0) - qa[i];
+        }
+        // in(a, i, j, lam_e) for the edges inside a region, out(...) for those between two.
+        auto edges = [&](auto &&in, auto &&out) {
+            for (int a = 0; a < g.k; ++a) {
+                if (!(lam[a] > 0.0)) continue;
+                const int64_t s = g.S[a];
+                for (int64_t i = 0; i < N; ++i) {
+                    if (!g.has_next(i, a)) continue;
+                    const double l = le(lam, a, i, N);
+                    if (!(l > 0.0)) continue;
+                    if (label[i] == label[i + s]) in(a, i, i + s, l);
+                    else out(a, i, i + s, l);
+                }
+            }
+        };
+        FlatGraph fg;
+        fg.first = reinterpret_cast<Index *>(mem);
+        std::fill(fg.first, fg.first + N + 1, Index{0});
+        int64_t m = 0;
+        edges([&](int, int64_t i, int64_t j, double) {
+            ++fg.first[i + 1];
+            ++fg.first[j + 1];
+            ++m;
+        }, [](int, int64_t, int64_t, double) {});
+        for (int64_t i = 0; i < N; ++i) {
+            pos[i] = fg.first[i];
+            fg.first[i + 1] += fg.first[i];
+        }
+        fg.n = static_cast<Index>(N);
+        fg.m = static_cast<Index>(m);
+        fg.head = fg.first + N + 1;
+        fg.sister = fg.head + 2 * m;
+        fg.arc = fg.sister + 2 * m;
+        Index e = 0;
+        edges([&](int, int64_t i, int64_t j, double) {
+            const Index ab = pos[i]++, ba = pos[j]++;
+            fg.head[ab] = static_cast<Index>(j);
+            fg.head[ba] = static_cast<Index>(i);
+            fg.sister[ab] = ba;
+            fg.sister[ba] = ab;
+            fg.arc[e++] = ab;
+        }, [](int, int64_t, int64_t, double) {});
+        char *em = reinterpret_cast<char *>(fg.arc + m);
+        em += (16 - reinterpret_cast<uintptr_t>(em) % 16) % 16;
+        MF mf(fg, em);
+        for (int64_t i = 0; i < N; ++i) mf.init_terminal(static_cast<Index>(i), d[i] - z[i]);
+        bool ok = true;
+        e = 0;
+        edges([&](int a, int64_t i, int64_t j, double l) {
+            const double p0 = std::clamp(pe[a * N + i], -l, l);  // the flow j -> i
+            mf.init_edge(e++, l + p0, l - p0);
+            mf.add_terminal(static_cast<Index>(i), p0);
+            mf.add_terminal(static_cast<Index>(j), -p0);
+        }, [&](int a, int64_t i, int64_t j, double l) {
+            const int cf = (code[i] >> (2 * a)) & 3;
+            const double sg = cf == 1 ? 1.0 : -1.0;
+            ok = ok && cf != 0 && sg * (z[i] - z[j]) >= -tau0;
+            mf.add_terminal(static_cast<Index>(i), -sg * l);
+            mf.add_terminal(static_cast<Index>(j), sg * l);
+        });
+        if (!ok) return false;
+        // Most of it in one sweep: a breadth-first spanning tree of every
+        // region (order in pos, the arc to the parent in cnt), then each
+        // entry, leaves first, sends what it holds to its parent, as far as
+        // the arc allows. The polish moves z by the solver's error at every
+        // entry, so that without this the engine routed N small terminals
+        // across the regions (512 x 512: 100 ms after a solve of 67).
+        Index *order = pos, *par = cnt;
+        constexpr Index kNone = -1, kTop = -2;
+        std::fill(par, par + N, kNone);
+        int64_t qt = 0;
+        for (int64_t i0 = 0; i0 < N; ++i0) {
+            if (par[i0] != kNone) continue;
+            par[i0] = kTop;
+            int64_t qh = qt;
+            order[qt++] = static_cast<Index>(i0);
+            while (qh < qt) {
+                const Index q = order[qh++];
+                for (Index a = fg.first[q]; a < fg.first[q + 1]; ++a) {
+                    const Index t = fg.head[a];
+                    if (par[t] != kNone) continue;
+                    par[t] = fg.sister[a];
+                    order[qt++] = t;
+                }
+            }
+        }
+        for (int64_t j = N - 1; j >= 0; --j) {
+            const Index q = order[j], a = par[q];
+            if (a == kTop) continue;
+            const double t = mf.terminal(q);
+            const double f = t > 0.0 ? std::min(t, mf.residual(a)) : -std::min(-t, mf.residual(fg.sister[a]));
+            if (f != 0.0) mf.push_arc(a, f);
+        }
+        mf.solve();
+        for (int64_t C = 0; C < nc; ++C) {
+            cnt[C] = up[C] = 0;
+            ex[C] = de[C] = 0.0;
+        }
+        for (int64_t i = 0; i < N; ++i) {
+            const int32_t C = label[i];
+            const double t = mf.terminal(static_cast<Index>(i));
+            ++cnt[C];
+            up[C] += mf.tree(static_cast<Index>(i)) == MF::kSource;
+            (t > 0.0 ? ex : de)[C] += std::fabs(t);
+        }
+        for (int64_t C = 0; C < nc; ++C) {
+            const double lim = static_cast<double>(cnt[C]) * tau0;
+            if ((up[C] != 0 && up[C] != cnt[C]) || !(ex[C] <= lim) || !(de[C] <= lim)) return false;
+        }
+        return true;
     }
 
     struct CodeRule {

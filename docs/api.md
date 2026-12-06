@@ -325,7 +325,8 @@ image-by-image calls, for any thread count.
   $\lvert p_e \rvert < \gamma w_a (1 - 10^{-9})$, has no jump at the solution,
   and a boundary edge takes the sign of $p_e$. Once the dual identifies the
   regions (here from a gap tolerance of 1e-10, or sooner where the polish
-  succeeds) the derivative is the exact one; at 1e-8 on 128² images its error
+  succeeds) the derivative is the exact one, and `deriv.exact` says so once
+  the regions are certified (below); at 1e-8 on 128² images its error
   was 2–5%, against 7–19% from a threshold on the jumps of $z$.
   An edge with a positive bound whose jump in the saved $z$ is at the rounding
   level, at most $64\varepsilon(\max\lvert x \rvert + 2\sum_a \max_e \gamma w_a
@@ -338,8 +339,22 @@ image-by-image calls, for any thread count.
   jumps the joined piece is a B-Jacobian (it is the Jacobian wherever the prox
   is differentiable). The allowance can also join parts whose values differ
   by a few ulps: a numerical selection convention, not a proof that their
-  values are equal. `deriv.exact` keeps its meaning, that the polish certified
-  the regions; it does not certify SCD membership or a zero jump in real
+  values are equal. `deriv.exact` means that the saved regions are certified
+  as the solution's, by a max-flow in each region (audit of 2026-12-06): the
+  saved $z$ is the prox when a dual exists that sits on its bound, with the
+  saved sign, on every edge between regions and within its bound inside them,
+  which is a flow problem with capacities $\gamma w_a \beta_e$ on the inside
+  edges; a region passes when the flow routes everything up to rounding and
+  no part of the region is cut off from the rest (graph TV's trivial cut).
+  Until then the flag was the polish's own acceptance, a gap at most 1/100 of
+  the iterate's, which took regions merged across a jump of the size of the
+  certified error: of 26 polished solves of 32 × 32 noise at `tol=1e-6`, 7
+  had a wrong Jacobian while reported exact (and a 512 × 512 image at
+  `tol=1e-10`, off by 0.06). The certificate runs only on a polished solve
+  that keeps its point, costs about 15–25% of such a solve (512 × 512: 17 ms
+  on 68), and adds about 155 bytes per pixel to a keeping workspace in 2D and
+  207 in 3D, per image solved at once. At an exact kink, where a cut inside a region is tight, it may say
+  no. The flag does not certify SCD membership or a zero jump in real
   arithmetic. Edges without a bound (a zero axis or edge weight, $\gamma = 0$)
   are never joined.
 - **Special values.** A NaN anywhere in an image makes that whole image NaN,
@@ -1366,7 +1381,7 @@ for k in range(1, iters + 1):
 
 **Derivatives at a loose tolerance** (*since 1.0*). The derivatives read the
 structure saved at the returned point, which is exact only when that point
-has the solution's regions: anisotropic TV once its polish certified them
+has the solution's regions: anisotropic TV once a max-flow certified those of its polished point
 (from about 1e-8 to 1e-10 on 128² images), graph TV when no part was stopped
 by `tol`, tree TV always. Isotropic TV caps its curvature at a smoothing that
 vanishes with the gap, so its derivative carries an error that, measured on

@@ -254,7 +254,8 @@ fp_status build_workspace(const fp_op &op, const Arr &x, int axis, int nthreads,
         }
         const int64_t B = w.rows;
         w.image_sets = static_cast<int>(std::max<int64_t>(1, std::min<int64_t>(B, w.nthreads)));
-        w.image_bytes = image_staging_bytes(N) + round64(op.image_bytes(ishape));
+        w.image_bytes = image_staging_bytes(N) + round64(op.image_bytes(ishape)) +
+                        (keep ? round64(op.image_keep_bytes(ishape)) : 0);
         w.image_thread_bytes = round64(op.image_thread_bytes(ishape));
         w.image_work.resize(mul_size(w.image_bytes, static_cast<size_t>(w.image_sets)) / sizeof(double) + 1);
         w.image_thread.resize(mul_size(w.image_thread_bytes, static_cast<size_t>(w.nthreads)) / sizeof(double) + 1);
