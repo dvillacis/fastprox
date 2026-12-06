@@ -77,8 +77,8 @@ jobs:
           uv run python -c "import sys; sys.path.insert(0, 'bench'); import compare_external as c; print(c.build_proxtv())"
       - name: Profile
         run: |
-          c++ -O2 -std=c++17 bench/profile_kernels.cpp -Iinclude -Lbuild/c -lfastprox -ldl \
-              -Wl,-rpath,"$PWD/build/c" -o profile_kernels
+          c++ -O2 -std=c++17 bench/profile_kernels.cpp src/core/parallel.cpp -Iinclude -Isrc \
+              -Lbuild/c -lfastprox -ldl -pthread -Wl,-rpath,"$PWD/build/c" -o profile_kernels
           ./profile_kernels build/external/libproxtv_tv1.so "$N" "$REPS" | tee profile.txt
           { echo '```'; cat profile.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Assembly of the kernels (same flags as the library)

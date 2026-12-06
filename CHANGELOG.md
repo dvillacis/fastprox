@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- CI and release workflows (audit of 2026-12-06). The documentation site deploys on each version tag, the one that publishes to PyPI, rather than on a GitHub release: none was made after 1.0.1, so the site stayed at 1.0.1 through 1.0.6. The `interop` job runs the whole test suite with PyTorch, JAX and PyProximal installed; it ran three files, and 37 framework tests in the others, all of `test_pyproximal.py` among them, ran nowhere. The actions that build and publish the wheels are pinned to commits. The `profile` workflow compiles again (it lacked `-Isrc` and `parallel.cpp` since 2026-10-23).
+
+### Removed
+
+- The `variants` workflow and `bench/tv_variants.cpp`, which no longer compiled (4 of the 17 operator sources) and last ran on 2026-10-16; their results stay in docs/benchmarks.md.
+
 ### Fixed
 
 - Isotropic TV with pixel weights and one active axis (`TVIso(pixel_weights=...)` on a 1 × N or N × 1 image, or with one axis weight 0): the derivative was the identity and reported exact (audit of 2026-12-06). This case runs the iterative solver, but its flat set was read off exact zero jumps of z, as after the exact 1D pass, and an iterative z has none. On x = (0.3, 1.1, 0.2, 2.9, 3.4) with γ = 0.8 the Jacobian was I where 1D TV with the same weights averages the first three entries. The flat set now comes from the dual, as with two or more axes, and `deriv.exact` is false there. The prox is unchanged.
