@@ -213,18 +213,22 @@ struct Base : ImageOp<D> {
         const View v = view(c.save);
         const double gamma = c.gamma;
         // Values are means of x plus boundary terms, within a few ulps of
-        // max |x| + gamma (largest weighted degree).
+        // max |x| + gamma (the weight of the edges with a jump at the edge's
+        // ends: the boundary terms that enter the values there; an edge
+        // without a jump enters neither end's). By edge (audit of
+        // 2026-12-06): with the largest weighted degree of the whole graph,
+        // one heavy edge joined real jumps anywhere (weights 1e6 and 1e-9 on
+        // two separate pairs: a jump of 1e-8 on the light one was averaged).
         std::fill(deg, deg + n, 0.0);
         double scale = 0.0;
         for (int64_t i = 0; i < n; ++i) scale = std::max(scale, std::fabs(d[i]));
         for (int64_t e = 0; e < m; ++e) {
             const double cap = gamma * we(e);
+            if (zv[eu[e]] == zv[ev[e]]) continue;
             deg[eu[e]] += cap;
             deg[ev[e]] += cap;
         }
-        double dmax = 0.0;
-        for (int64_t i = 0; i < n; ++i) dmax = std::max(dmax, deg[i]);
-        const double tau = 64.0 * kEps * (scale + dmax);
+        auto tau = [&](int64_t e) { return 64.0 * kEps * (scale + std::max(deg[eu[e]], deg[ev[e]])); };
         auto forced = [&](int64_t e) {  // the side at a kink, else 0
             if (!side || side[e] == 0) return 0;
             const double cap = gamma * we(e);
@@ -234,7 +238,7 @@ struct Base : ImageOp<D> {
         for (int64_t i = 0; i < n; ++i) uf[i] = static_cast<int32_t>(i);
         for (int64_t e = 0; e < m; ++e) {
             const int f = forced(e);
-            if (f < 0 || (f == 0 && gamma * we(e) > 0.0 && std::fabs(zv[eu[e]] - zv[ev[e]]) <= tau))
+            if (f < 0 || (f == 0 && gamma * we(e) > 0.0 && std::fabs(zv[eu[e]] - zv[ev[e]]) <= tau(e)))
                 unite(uf, eu[e], ev[e]);
         }
         int64_t nr = 0;

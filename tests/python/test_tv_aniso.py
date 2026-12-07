@@ -568,3 +568,19 @@ def test_exact_means_the_regions_of_the_solution(shape, tol):
         _, cg = graph.prox(x.ravel(), gamma, keep=True, tol=0)
         np.testing.assert_allclose(va.ravel(), graph.vjp(cg, g.ravel())[0], atol=1e-9)
     assert exact >= 10  # the certificate still passes right regions
+
+
+def test_heavy_edge_does_not_join_far_jumps():
+    """The rounding allowance of an edge follows the weights at its two ends
+    (audit of 2026-12-06): from the image's largest bound, one edge weight of
+    1e15 joined a real jump of 0.009 elsewhere, a Jacobian 0.83 off."""
+    x = np.array([[0.0, 5.0, 9.0], [1.0, 0.0, 0.01]])
+    beta = np.ones((2, 2, 3))
+    beta[1, 0, 0] = 1e15
+    op = fp.TVAniso(2, edge_weights=beta)
+    kw = dict(tol=1e-14, max_iter=100000)
+    z, ctx = op.prox(x, 0.3, keep=True, **kw)
+    h = 1e-6
+    for e in np.eye(6).reshape(6, 2, 3):
+        fd = (op.prox(x + h * e, 0.3, **kw) - op.prox(x - h * e, 0.3, **kw)) / (2 * h)
+        np.testing.assert_allclose(op.jvp(ctx, e), fd, atol=1e-6)
