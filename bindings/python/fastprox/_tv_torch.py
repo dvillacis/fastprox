@@ -322,7 +322,6 @@ class Regions:
                 break
         lab = lab.reshape(shape)
         keys, self.perm = torch.sort(lab.reshape(B, N), dim=1, stable=True)
-        self.keys = keys
         start = torch.ones_like(keys, dtype=torch.bool)
         start[:, 1:] = keys[:, 1:] != keys[:, :-1]
         self.end = torch.ones_like(start)
@@ -593,7 +592,7 @@ def dual_out(prob_w, u, iso, k):
     return torch.stack([prob.w[a] * prob.dt(u[a], a) for a in range(k)])
 
 
-def dual_in(q, w, iso, k, gamma):
+def dual_in(q, w, iso, k):
     """A warm start in the C kernels' form back to u."""
     if iso:
         return q

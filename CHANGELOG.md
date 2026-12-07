@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `LogPenalty` with λγ ≤ ε², where the objective is convex, reports no tie (audit of 2026-12-06). Just above the threshold λγ/ε the two objective values round equal, so `info.ties` counted a tie that does not exist and `tie="zero"` returned 0 there, with the derivative of that branch.
+- `graph_tv` and `tree_tv` accept a list of integers for `x`, as every other one-shot function does; they raised `TypeError`.
 - An output whose entries overlap each other (shape (4, 3) with strides (1, 1), from `as_strided`) is rejected with `FP_EINVAL` (audit of 2026-12-06): threads wrote the same entries, and the result depended on their number. Slices, transposes and reversals of plain arrays pass as before.
 - `fastprox.jax.tv_iso` and `tv_aniso` reject a `gamma`, `weights`, `pixel_weights` or `edge_weights` that is negative or not finite, as `fastprox.torch` and the CPU operators do (audit of 2026-12-06); they returned a wrong result without an error. Traced values (under `jit`, `grad`, `vmap`) cannot be checked.
 - The thread pool wakes only the workers a call may use (audit of 2026-12-06). It woke all of them, and each spun for `FASTPROX_SPIN_US` before it slept again: on a pool grown to 15 threads, calls with 2 threads kept 8.5 cores busy, now 2.0.

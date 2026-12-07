@@ -2372,8 +2372,7 @@ def graph_tv(x, edges, gamma=1.0, *, n=None, weights=None, tol=None, ztol=None, 
              threads=0, copy=False, warn=True):
     r"""prox of $\gamma \sum_e w_e \lvert z_u - z_v \rvert$ over ``edges`` (pairs
     $(u, v)$) on the last axis. Returns ``(z, info)`` as :func:`tv_aniso`."""
-    x = np.asarray(x)
-    return GraphTV(x.shape[-1] if n is None else n, edges, weights).solve(
+    return GraphTV(np.shape(x)[-1] if n is None else n, edges, weights).solve(
         x, gamma, out=out, threads=threads, copy=copy, tol=tol, ztol=ztol, max_iter=max_iter,
         warn=warn)
 
@@ -2382,8 +2381,7 @@ def tree_tv(x, edges, gamma=1.0, *, n=None, weights=None, out=None, threads=0, c
     r"""prox of $\gamma \sum_e w_e \lvert z_u - z_v \rvert$ over ``edges`` (pairs
     $(u, v)$) that form a forest, on the last axis. Returns ``(z, info)`` as
     :func:`tv_aniso`."""
-    x = np.asarray(x)
-    return TreeTV(x.shape[-1] if n is None else n, edges, weights).solve(
+    return TreeTV(np.shape(x)[-1] if n is None else n, edges, weights).solve(
         x, gamma, out=out, threads=threads, copy=copy)
 
 
