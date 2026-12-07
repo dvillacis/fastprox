@@ -414,3 +414,19 @@ def test_linear_piece_at_most_x(make):
         x[:8] = np.nextafter(p * lam, 0) * np.sign(x[:8] + 0.5)  # MCP's end, b lambda
         z = op.prox(x, gamma)
         assert np.all(np.abs(z) <= np.abs(x)) and np.all(np.sign(z) * np.sign(x) >= 0)
+
+
+def test_log_penalty_has_no_tie_when_convex():
+    """For lam <= eps^2 the objective is convex: one minimiser and no tie,
+    though the two objective values round equal just above the threshold
+    lam / eps (audit of 2026-12-06)."""
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        eps = 10 ** rng.uniform(-3, 3)
+        lam = eps * eps * rng.uniform(0.01, 1.0)
+        x = np.nextafter(lam / eps, np.inf) * (1 + 2.2e-16 * np.arange(1, 6))
+        op = fp.LogPenalty(lam, eps)
+        zn, cn = op.prox(x, keep=True)
+        zz, cz = op.prox(x, keep=True, tie="zero")
+        assert cn.info.ties == cz.info.ties == 0
+        np.testing.assert_array_equal(zn, zz)

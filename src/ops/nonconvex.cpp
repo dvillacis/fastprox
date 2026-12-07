@@ -704,7 +704,10 @@ struct LogPen final : ElemOp<LogPen> {
         const Root rt = log_root(ax, lam);
         const double r = rt.r, df = rt.df;  // df: F(r) - F(0), up to a positive factor
         if (!(r > 0.0)) return 0.0;
-        if (df < 0.0) {
+        // lam <= eps^2: the objective is convex on z >= 0 and the root its
+        // only minimiser, with no tie, though df rounds to 0 just above the
+        // threshold lam / eps (audit of 2026-12-06: 326 of 2000 such points).
+        if (df < 0.0 || lam / eps <= eps) {
             on = true;
             return r;
         }

@@ -106,10 +106,6 @@ def _check_tensor_dtype(x):
         raise TypeError(f"fastprox operates on float32 and float64 tensors, got {x.dtype}")
 
 
-def _np_dtype(dt):
-    return {torch.float32: np.float32, torch.float64: np.float64}.get(dt, dt)
-
-
 def _numpy(t):
     # Real float tensors only (the dtype checks), so resolve_conj is never
     # needed; each step only when it applies (0.59 -> 0.36 us, audit P11).
@@ -472,7 +468,7 @@ class _DeviceTV(torch.autograd.Function):
         gam = gamma.detach()  # (B,), one per image
         u0 = None
         if cfg.warm is not None:
-            u0 = _tvt.dual_in(cfg.warm.reshape((k, -1) + img), cfg.w, cfg.iso, k, gam)
+            u0 = _tvt.dual_in(cfg.warm.reshape((k, -1) + img), cfg.w, cfg.iso, k)
         with torch.no_grad():
             ctx.sw = None if sw is None else sw.detach()
             z, u, gap, it, conv = _tvt.solve(xb, gam, cfg.w, cfg.iso, cfg.tol, cfg.max_iter, u0, ctx.sw)

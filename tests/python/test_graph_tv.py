@@ -364,3 +364,9 @@ def test_heavy_edge_does_not_join_far_jumps(Op, w, x3):
     z, ctx = op.prox(np.array([0.0, 1.0, 0.0, x3]), keep=True)
     assert z[2] != z[3]
     np.testing.assert_array_equal(op.jvp(ctx, np.array([0.0, 0.0, 1.0, 0.0])), [0.0, 0.0, 1.0, 0.0])
+
+
+def test_one_shot_functions_take_lists():
+    z, _ = fp.graph_tv([1, 2, 4], [[0, 1], [1, 2]])
+    np.testing.assert_array_equal(z, fp.graph_tv(np.array([1.0, 2.0, 4.0]), [[0, 1], [1, 2]])[0])
+    np.testing.assert_array_equal(fp.tree_tv([1, 2, 4], [[0, 1], [1, 2]])[0], z)
