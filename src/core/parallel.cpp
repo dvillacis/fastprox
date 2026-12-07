@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <new>
 #include <thread>
@@ -165,7 +166,10 @@ class Pool {
             const uint64_t gen = gen_of(ctl_.load(std::memory_order_relaxed)) + 1;
             ctl_.store(gen << kGenShift | static_cast<uint64_t>(nw) << kNwShift, std::memory_order_release);
         }
-        if (nw > 0) wake_.notify_all();
+        // Only the workers allowed in (audit of 2026-12-06): notify_all woke
+        // the whole pool, and each worker spun for spin_time() before it
+        // slept again (2 threads on a pool of 15: 13 cores of spinning).
+        for (int i = 0; i < nw; ++i) wake_[static_cast<size_t>(i)].notify_one();
         work(0);  // returns once every piece is claimed
         const uint64_t w = ctl_.fetch_or(kClosed, std::memory_order_acq_rel) | kClosed;
         if (active_of(w) != 0) {
@@ -200,7 +204,8 @@ class Pool {
             // the job about to be posted if it starts before that job closes.
             const uint64_t gen = gen_of(ctl_.load(std::memory_order_relaxed));
             for (; have < want; ++have) {
-                threads_.emplace_back([this, have, gen] { worker(have, gen); });
+                if (wake_.size() <= static_cast<size_t>(have)) wake_.emplace_back();
+                threads_.emplace_back([this, have, gen, cv = &wake_[static_cast<size_t>(have)]] { worker(have, gen, *cv); });
                 nthreads_.store(have + 1, std::memory_order_relaxed);
             }
         } catch (...) {
@@ -208,12 +213,16 @@ class Pool {
         }
     }
 
-    void worker(int index, uint64_t seen) noexcept {
+    void worker(int index, uint64_t seen, std::condition_variable &wake) noexcept {
         for (;;) {
-            const auto posted = [&] { return gen_of(ctl_.load(std::memory_order_acquire)) != seen; };
+            // A job this worker may not enter is not its wake-up.
+            const auto posted = [&] {
+                const uint64_t w = ctl_.load(std::memory_order_acquire);
+                return gen_of(w) != seen && index < nw_of(w);
+            };
             if (!spin_until(posted)) {
                 std::unique_lock<std::mutex> lk(m_);
-                wake_.wait(lk, posted);
+                wake.wait(lk, posted);
             }
             // Enter the open job, if this worker is allowed in and it is not
             // closed yet; otherwise note its generation and wait for the next.
@@ -254,7 +263,8 @@ class Pool {
     [[maybe_unused]] Pool *const abandoned_;  // a parent process's pool, kept reachable on purpose
     std::mutex run_m_;  // one job at a time; guards threads_ and the job fields
     std::mutex m_;      // for the condition variables
-    std::condition_variable wake_, done_;
+    std::condition_variable done_;
+    std::deque<std::condition_variable> wake_;  // one per worker, at a fixed address; grows with threads_
     std::vector<std::thread> threads_;
     std::atomic<int> nthreads_{0};
     std::atomic<uint64_t> ctl_{0};

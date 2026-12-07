@@ -106,3 +106,15 @@ def test_bad_outputs():
             f(ro)
         with pytest.raises(ValueError, match="zero strides"):
             f(zero)
+
+
+def test_out_that_overlaps_itself_is_rejected():
+    """Entries of out that share memory would be written by several threads,
+    with a result that depends on their number (audit of 2026-12-06)."""
+    as_strided = np.lib.stride_tricks.as_strided
+    x = np.random.default_rng(0).standard_normal((4, 3))
+    buf = np.zeros(16)
+    with pytest.raises(ValueError):
+        fp.Soft(1.0).prox(x, out=as_strided(buf, shape=(4, 3), strides=(8, 8)))
+    for out in (np.zeros((8, 6))[::2, ::-2], np.zeros((3, 4)).T, np.zeros((4, 1, 3))[:, 0]):  # plain views pass
+        np.testing.assert_array_equal(fp.Soft(1.0).prox(x, out=out), fp.Soft(1.0).prox(x))

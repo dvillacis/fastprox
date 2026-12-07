@@ -1680,7 +1680,9 @@ device is queried, from the first of:
 1. the path in the environment variable `FASTPROX_CUDA_PLUGIN`, when it is set
    (an empty value turns the plugin off);
 2. the directory of `libfastprox`, or of the Python extension that links it;
-3. the system's library search path.
+3. the system's library search path, never the current directory: on Windows
+   the application's directory, System32 and the directories added with
+   `AddDllDirectory` (`os.add_dll_directory`), not `PATH`; on macOS nothing.
 
 A plugin is used only when it comes from the same fastprox version. No plugin
 has kernels yet, so arrays on a device still return `FP_EINVAL`. The functions

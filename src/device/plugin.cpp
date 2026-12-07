@@ -2,7 +2,13 @@
 // FASTPROX_CUDA_PLUGIN when it is set (an empty value turns the plugin off),
 // else from the directory of the binary that holds this code (libfastprox, or
 // the Python extension that links it statically), else by name through the
-// system's search path. It is loaded once and never unloaded.
+// system's search path, without the current directory: a library planted in
+// the directory a program is started from must not be loaded (audit of
+// 2026-12-06). So on Windows the name is searched in the application's
+// directory, System32 and the directories of AddDllDirectory
+// (os.add_dll_directory), as Python searches for extensions, not in PATH; and
+// on macOS, where dlopen tries the current directory for a bare name and
+// CUDA does not exist, not at all. It is loaded once and never unloaded.
 //
 // SPDX-License-Identifier: MIT
 #include "device/plugin.hpp"
@@ -57,7 +63,7 @@ Path own_dir() {
 // A full path loads with its own directory first in the search for the
 // plugin's dependencies, which needs backslashes.
 void *open_lib(Path path, bool full) {
-    if (!full) return LoadLibraryW(path.c_str());
+    if (!full) return LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     for (wchar_t &c : path)
         if (c == L'/') c = L'\\';
     return LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
@@ -110,7 +116,11 @@ const PluginTable *load() noexcept {
         const Path dir = own_dir();
         if (!dir.empty())
             if (const PluginTable *t = try_load(dir + kName, true)) return t;
+#ifdef __APPLE__
+        return nullptr;
+#else
         return try_load(kName, false);
+#endif
     } catch (...) {
         return nullptr;
     }
