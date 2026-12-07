@@ -269,3 +269,23 @@ def test_forward_without_structure_and_grads():
         g = jax.grad(lambda t: (fpj.prox(op, t, 0.8) * t).sum())(jnp.asarray(x))
         zz, ctx = op.prox(x, 0.8, keep=True)
         np.testing.assert_array_equal(g, zz + op.vjp(ctx, x)[0])
+
+
+@pytest.mark.parametrize("bad", [-1.0, float("nan"), float("inf")])
+def test_tv_rejects_bad_values(bad):
+    """gamma and the weights must be finite and >= 0, as in fastprox.torch
+    (audit of 2026-12-06: a negative gamma returned garbage without an error).
+    Traced values cannot be checked."""
+    x = jnp.ones((4, 5))
+    w = np.ones((2, 4, 5))
+    w[0, 0, 0] = bad
+    for f in (fpj.tv_iso, fpj.tv_aniso):
+        with pytest.raises(ValueError, match="finite and >= 0"):
+            f(x, bad)
+        with pytest.raises(ValueError, match="finite and >= 0"):
+            f(x, 1.0, weights=[1.0, bad])
+    with pytest.raises(ValueError, match="finite and >= 0"):
+        fpj.tv_aniso(x, 1.0, edge_weights=w)
+    with pytest.raises(ValueError, match="finite and >= 0"):
+        fpj.tv_iso(x, 1.0, pixel_weights=w[0])
+    jax.jit(fpj.tv_iso)(x, 1.0)  # traced: no check, no error

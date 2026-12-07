@@ -2019,8 +2019,9 @@ static void test_kinks() {
     int64_t count = -1;
     CHECK(fp_workspace_kinks(ws, 0.0, nullptr, &count) == FP_EINVAL);  // no kept call yet
     CHECK_OK(fp_prox(op, 0.8, &x.a, &z.a, &o, ws, nullptr));
-    // The mask through negative strides: element (i, j) at offset 11 - 4 i - 2 j.
-    I8 m({2, 3}, {-4, -2}, 12, 11);
+    // The mask through negative strides: element (i, j) at offset 11 - 6 i - 2 j
+    // (with -4 i, as until the audit of 2026-12-06, (0, 2) and (1, 0) shared a byte).
+    I8 m({2, 3}, {-6, -2}, 12, 11);
     CHECK_OK(fp_workspace_kinks(ws, 0.0, &m.a, &count));
     const int8_t *mp = static_cast<const int8_t *>(m.a.data);
     CHECK(count == 2 && mp[0] == 1 && mp[-2] == 1 && mp[-4] == 0 && mp[-6] == 0);

@@ -357,6 +357,9 @@ def _device_tv(iso, x, gamma, ndim, weights, tol, max_iter, warm_start, return_i
         has_inf = False
     if has_inf:
         raise ValueError("x contains ±Inf; image operators reject infinite values")
+    _check_values(gamma, "gamma")
+    _check_values(weights, "weights")
+    _check_values(spatial, "edge_weights" if not iso else "pixel_weights")
     xb = x.reshape((-1,) + img)
     w = jnp.ones(ndim, x.dtype) if weights is None else jnp.asarray(weights, x.dtype).reshape(-1)
     if w.shape[0] == 1:
@@ -411,6 +414,19 @@ def _device_tv(iso, x, gamma, ndim, weights, tol, max_iter, warm_start, return_i
 def _unconverged(who, max_iter, need, converged, zerr):
     if not np.all(converged):
         _warn_unconverged(who, float(zerr), max_iter, stacklevel=2, need=need)
+
+
+def _check_values(v, name):
+    """Finite and >= 0, as fastprox.torch and the CPU operators require; under
+    jit or grad the value is traced and cannot be checked."""
+    if v is None:
+        return
+    try:
+        a = np.asarray(v, dtype=np.float64)
+    except jax.errors.TracerArrayConversionError:
+        return
+    if not (np.isfinite(a).all() and (a >= 0).all()):
+        raise ValueError(f"{name} must be finite and >= 0")
 
 
 def _spatial(sw, x, ndim, iso):

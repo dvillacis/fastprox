@@ -77,14 +77,33 @@ inline void byte_range(const Arr &a, uintptr_t &lo, uintptr_t &hi) noexcept {
     hi = base + static_cast<uintptr_t>(mx * item + item - 1);
 }
 
-// An output may be written: no stride 0 on a dimension of extent > 1, and
+// An output may be written: its entries do not overlap each other, and it is
 // either exactly the input (same_layout) or disjoint from the input's byte
-// range. The test is conservative: disjoint interleaved views of one buffer
-// are rejected. in may be null (only the stride rule).
+// range. Both tests are conservative: disjoint interleaved views of one
+// buffer are rejected. in may be null (only the first rule).
+//
+// Entries overlap when, by increasing |stride|, a dimension's step does not
+// clear the span of the ones before it (stride 0 among them): threads would
+// write the same entry, with a result that depends on their number (audit of
+// 2026-12-06: shape (4, 3) with strides (1, 1) was accepted). Every slice,
+// transpose and reversal of a plain array passes.
 inline fp_status check_output(const Arr *in, const Arr &out) noexcept {
     if (out.numel() == 0) return FP_OK;
-    for (int d = 0; d < out.ndim; ++d)
-        if (out.shape[d] > 1 && out.strides[d] == 0) return FP_EINVAL;
+    int64_t st[FP_MAX_NDIM], ex[FP_MAX_NDIM];
+    int m = 0;
+    for (int d = 0; d < out.ndim; ++d) {
+        if (out.shape[d] < 2) continue;
+        const int64_t s = out.strides[d] < 0 ? -out.strides[d] : out.strides[d];
+        int j = m++;
+        for (; j > 0 && st[j - 1] > s; --j) st[j] = st[j - 1], ex[j] = ex[j - 1];
+        st[j] = s;
+        ex[j] = out.shape[d] - 1;
+    }
+    int64_t span = 0;
+    for (int j = 0; j < m; ++j) {
+        if (st[j] <= span) return FP_EINVAL;
+        span += ex[j] * st[j];
+    }
     if (!in || in->numel() == 0 || same_layout(*in, out)) return FP_OK;
     uintptr_t a0, a1, b0, b1;
     byte_range(*in, a0, a1);
