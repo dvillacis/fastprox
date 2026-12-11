@@ -243,6 +243,10 @@ void spectral_jvp(const Op &op, const Workspace &ws, int kind, const InArr &s, c
 
 NB_MODULE(_fastprox, m) {
     m.doc() = "Low-level bindings to the fastprox C API.";
+    // Objects still alive when the interpreter exits (held by a framework's
+    // autograd graph, a module global) are not leaks, and the message alarmed
+    // users: the README's PyTorch example printed it.
+    nb::set_leak_warnings(false);
 
     nb::class_<Op>(m, "Op")
         .def_prop_ro("nparams", [](const Op &o) { return fp_op_nparams(o.p); })

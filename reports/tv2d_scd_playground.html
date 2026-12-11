@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2D TV · Pixels move in teams</title>
+<style>
+:root{--ink:#172b42;--muted:#526579;--blue:#265edf;--teal:#087f78;--orange:#b44c12;--line:#dbe4ed;--paper:#f3f6fa}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,-apple-system,sans-serif}main{max-width:1160px;margin:auto;padding:32px 24px 50px}.hero{background:#112c43;color:#f5fbff;padding:36px;border-radius:24px;margin-bottom:28px}.eyebrow{text-transform:uppercase;letter-spacing:.15em;font-size:.77rem;font-weight:800;color:#79ded0}.hero h1{font-size:clamp(2.1rem,5vw,3.7rem);line-height:1.08;letter-spacing:-.04em;max-width:780px;margin:14px 0 20px}.hero p{max-width:800px;color:#c7dbe9;margin-bottom:0}.hero a{color:#8be3d6}section{background:white;border:1px solid var(--line);border-radius:20px;margin:24px 0;padding:26px;box-shadow:0 6px 24px #17304c04}h2{font-size:1.5rem;line-height:1.25;margin:0 0 12px;letter-spacing:-.02em}h3{font-size:1rem;margin:0 0 10px}p{margin:8px 0 16px}.lead{max-width:900px;color:var(--muted)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:26px}.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:18px 0 24px}.control{padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fbfcfe}.control label{display:flex;justify-content:space-between;gap:12px;font-weight:650}.control output{font-family:ui-monospace,monospace;color:var(--blue)}input[type=range]{width:100%;accent-color:var(--blue);margin:12px 0 0}button,select,input[type=number]{font:inherit;padding:8px 12px;background:white;border:1px solid #c5d2e1;border-radius:9px;color:var(--ink)}button{cursor:pointer}button:hover{background:#edf3fc}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #92b4ff;outline-offset:3px}.buttons{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.pixelgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.pixel{aspect-ratio:1;min-width:0;display:flex;align-items:center;justify-content:center;flex-direction:column;padding:0;border:2px solid transparent;border-radius:9px;font-family:ui-monospace,monospace;font-size:clamp(.7rem,1.5vw,1rem);font-weight:700;line-height:1.35;color:#102b43}.pixel small{font-size:.65rem;font-weight:500;opacity:.8}.pixel.selected{border-color:#102b43;box-shadow:inset 0 0 0 2px white}.pixel[aria-pressed=true]{outline:2px solid #102b43;outline-offset:1px}.formula{background:#edf3fd;border-radius:12px;padding:15px 17px;margin:12px 0;overflow:auto}.mono,code{font-family:ui-monospace,SFMono-Regular,monospace;font-size:.91em}.hint{font-size:.87rem;color:var(--muted)}.notice{border-left:4px solid var(--teal);background:#eef9f6;padding:12px 15px;border-radius:0 10px 10px 0}.notice.warn{border-color:var(--orange);background:#fff5ec}.stats{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}.stat{padding:10px 14px;border-radius:10px;background:#f1f5fa;min-width:130px}.stat strong{display:block;font-size:1.25rem}.stat span{font-size:.8rem;color:var(--muted)}details{margin-top:16px}summary{cursor:pointer;font-weight:600}.matrixwrap{overflow:auto;max-height:340px}table{border-collapse:collapse;width:100%;font-size:.82rem}th,td{text-align:center;padding:5px;border-bottom:1px solid #e4ebf3}.matrix td{min-width:36px;font:11px ui-monospace,monospace}.matrix th{font-size:10px}svg{width:100%;height:auto;display:block}svg text{font-family:system-ui,sans-serif;fill:var(--ink)}.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}.mini{max-width:200px;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}.mini .pixel{font-size:1.1rem}.tag{display:inline-block;background:#e7f5f0;color:#07665e;font-size:.8rem;padding:4px 9px;border-radius:7px}.foot{font-size:.85rem;color:var(--muted)}a{color:var(--blue)}@media(max-width:850px){.grid4{grid-template-columns:1fr 1fr}.pixel{font-size:1rem}}@media(max-width:650px){main{padding:18px 12px}.hero{padding:24px}section{padding:18px}.grid2,.controls{grid-template-columns:1fr}.grid4{gap:16px}.pixel small{font-size:.6rem}}
+</style>
+</head>
+<body><main>
+<header class="hero"><div class="eyebrow">The 2D TV playground</div><h1>Pixels move in teams.<br>Forces can run in circles.</h1><p>With Lasso, each coordinate has its own gate. With total variation, neighbouring pixels can become one flat region. Explore the region derivative, a misleading dual flow, and the extra curvature of isotropic TV. <a href="lasso_scd_playground.html">Back to the Lasso playground ↗</a></p></header>
+<section aria-labelledby="regions-title">
+<h2 id="regions-title">1 · Poke one pixel. Watch its team move.</h2>
+<p class="lead">This is a real, small anisotropic TV solve on a 4 × 4 image. Select an input pixel, change its value, or turn up the penalty. Equal connected output pixels share a region colour. The derivative averages a small poke across its region.</p>
+<div class="formula mono">z = argmin ½‖z − x‖² + τ Σ<sub>horizontal & vertical neighbours</sub> |zⱼ − zᵢ| &nbsp; · &nbsp; τ = γλ</div>
+<div class="buttons" aria-label="Image presets"><button data-preset="split">Two plateaus</button><button data-preset="flat">Flat patch</button><button data-preset="spike">One bright pixel</button><button data-preset="ramp">Ramp</button><button data-preset="checker">Checkerboard</button></div>
+<div class="controls">
+<div class="control"><label for="tau">TV strength τ <output id="tau-out">0.4</output></label><input id="tau" type="range" min="0" max="2" step="0.01" value="0.4"></div>
+<div class="control"><label for="pixel-value"><span id="pixel-label">Selected input: row 1, column 1</span> <output id="pixel-out">0</output></label><input id="pixel-value" type="range" min="-2" max="4" step="0.01" value="0"></div>
+<div class="control"><label for="poke">Poke size ε <output id="poke-out">0.01</output></label><input id="poke" type="range" min="-4" max="0" step="0.1" value="-2"><span class="hint">Move from 0.0001 to 1. Larger pokes can change the regions.</span></div>
+<div class="control"><strong>The game</strong><div class="hint">Try “Flat patch”: a poke spreads to all 16 pixels. Try “Two plateaus”: it stays on one side. Set τ = 0: each pixel moves independently, even when values match.</div></div>
+</div>
+<div class="grid4">
+<div><h3>Input x · click a pixel</h3><div id="input-grid" class="pixelgrid"></div><p class="hint">Dark border = pixel being poked.</p></div>
+<div><h3>Prox z · flat regions</h3><div id="solution-grid" class="pixelgrid"></div><p class="hint">R labels indicate connected regions. Values are rounded for display.</p></div>
+<div><h3>Prediction J eᵢ</h3><div id="prediction-grid" class="pixelgrid"></div><p class="hint">Response per unit poke. On its region: 1 / region size.</p></div>
+<div><h3>Measured response</h3><div id="actual-grid" class="pixelgrid"></div><p class="hint">[prox(x + εeᵢ) − prox(x)] / ε, from a second solve.</p></div>
+</div>
+<div class="stats"><div class="stat"><strong id="region-count"></strong><span>regions / dim L</span></div><div class="stat"><strong id="team-size"></strong><span>pixels in selected team</span></div><div class="stat"><strong id="response-error"></strong><span>max response difference</span></div><div class="stat"><strong id="gap"></strong><span>largest primal–dual gap</span></div></div>
+<div id="region-note" class="notice" role="status"></div>
+<details><summary>See the selected 16 × 16 Jacobian and its SCD pair</summary><p>Coordinates are in row-major order. Jᵢⱼ = 1 / |R| if i and j share region R, and 0 otherwise. For anisotropic TV, the selected derivative is P = J and W = I − P. Each region may translate as a unit; W removes the region mean.</p><div id="matrix" class="matrixwrap"></div><p class="hint">This is the fully joined selection. A kink can have other limiting derivatives. Equality within a numerical allowance does not prove exact B-Jacobian membership.</p></details>
+</section>
+<section aria-labelledby="cycle-title">
+<h2 id="cycle-title">2 · Spin a force around a square. Nothing moves.</h2>
+<p class="lead">Fix x = z = 0 on a 2 × 2 grid, with τ = 1. Add the same clockwise flow to every edge. Each pixel gains exactly what it loses, so the net force Dᵀp stays zero. Every flow below is a feasible dual for the same solution.</p>
+<div class="grid2"><div>
+<div class="control"><label for="circulation">Clockwise circulation c <output id="circulation-out">0</output></label><input id="circulation" type="range" min="-1" max="1" step="0.01" value="0"></div>
+<div class="buttons"><button id="zero-flow">Zero flow</button><button id="saturate-flow">Saturate every edge</button></div>
+<svg viewBox="0 0 440 340" role="img" aria-labelledby="flow-title flow-desc"><title id="flow-title">A circulation with zero net force at every pixel</title><desc id="flow-desc">Arrows run around a square. Equal incoming and outgoing flows cancel at all four nodes. At magnitude one, all edges are saturated.</desc><defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs><g id="flow-paths" fill="none" stroke="#087f78" stroke-width="4"></g><g fill="#edf3fd" stroke="#b9ccdf" stroke-width="2"><rect x="45" y="35" width="95" height="85" rx="15"/><rect x="300" y="35" width="95" height="85" rx="15"/><rect x="45" y="225" width="95" height="85" rx="15"/><rect x="300" y="225" width="95" height="85" rx="15"/></g><g text-anchor="middle" font-size="15"><text x="92" y="70">z₁ = 0</text><text x="92" y="97">net: 0</text><text x="347" y="70">z₂ = 0</text><text x="347" y="97">net: 0</text><text x="92" y="260">z₃ = 0</text><text x="92" y="287">net: 0</text><text x="347" y="260">z₄ = 0</text><text x="347" y="287">net: 0</text><text id="flow-top" x="220" y="62"></text><text id="flow-bottom" x="220" y="302"></text><text id="flow-left" x="52" y="174"></text><text id="flow-right" x="385" y="174"></text><text x="220" y="162" font-size="19">Dᵀp = 0</text><text x="220" y="188" font-size="13">x − z = Dᵀp</text></g></svg>
+</div><div>
+<div id="cycle-note" class="notice" role="status"></div>
+<p>Poke the top-left input. The true derivative remains the four-pixel average, independent of this dual representation.</p>
+<div class="pair"><div><h3>Correct J e₁</h3><div id="correct-cycle" class="mini"></div></div><div><h3>Strict dual-only rule</h3><div id="wrong-cycle" class="mini"></div></div></div>
+<div id="cycle-matrices" class="formula mono"></div>
+<p class="hint">The rule being demonstrated joins an edge only if |pₑ| &lt; 1. At saturation it invents four independent pixels. This constructed feasible circulation illustrates the failure mechanism; it is not a claim that a particular solver returns this dual on a constant image.</p>
+</div></div>
+</section>
+<section aria-labelledby="curvature-title">
+<h2 id="curvature-title">3 · Isotropic TV bends the response.</h2>
+<p class="lead">Anisotropic TV adds |Dₓz| + |Dᵧz|. Isotropic TV uses √((Dₓz)² + (Dᵧz)²). A nonzero gradient has a direction and a length, so changes along it and across it behave differently.</p>
+<div class="grid2"><div>
+<div class="control"><label for="gradient-size">Output-gradient length s <output id="gradient-size-out">1</output></label><input id="gradient-size" type="range" min="0.02" max="3" step="0.01" value="1"></div>
+<div class="control" style="margin-top:12px"><label for="gradient-angle">Gradient direction θ <output id="gradient-angle-out">45°</output></label><input id="gradient-angle" type="range" min="0" max="180" step="1" value="45"></div>
+<svg viewBox="0 0 440 350" role="img" aria-labelledby="ellipse-title ellipse-desc"><title id="ellipse-title">The derivative maps a unit circle to an ellipse</title><desc id="ellipse-desc">The gradient direction has derivative eigenvalue one. The perpendicular direction has eigenvalue s divided by s plus one. Arrows show a horizontal input perturbation and its derivative response.</desc><defs><marker id="blue-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#265edf"/></marker><marker id="teal-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#087f78"/></marker></defs><path d="M40 175H400 M220 20V330" stroke="#dbe4ed"/><circle cx="220" cy="175" r="110" stroke="#8fa2b7" stroke-dasharray="5 5" fill="none"/><ellipse id="ellipse" cx="220" cy="175" rx="110" ry="55" fill="#ccece6" fill-opacity=".6" stroke="#087f78" stroke-width="2"/><path id="radial" stroke="#63768e" stroke-dasharray="3 4"/><path d="M220 175H330" stroke="#265edf" stroke-width="3" marker-end="url(#blue-arrow)"/><path id="response-arrow" stroke="#087f78" stroke-width="4" marker-end="url(#teal-arrow)"/><text x="335" y="167" font-size="13">h</text><text id="radial-label" font-size="13">n</text></svg>
+</div><div>
+<p><span class="tag">One gradient block · τ = 1</span></p>
+<p>For this local illustration, consider prox<sub>‖·‖₂</sub> at u = (s + 1)n, giving output q = sn. Its derivative maps the dashed unit circle to the green ellipse.</p>
+<div id="curvature-values" class="formula mono"></div>
+<p>Along n, the response passes through unchanged. Across n, it shrinks. As s approaches zero, the ellipse becomes thin and the norm's curvature 1/s grows.</p>
+<p class="notice">In the full image, gradients share pixels. The local curvature blocks are assembled through the difference operator G. On the permitted flat-region directions, the derivative solves a coupled system with H = I + τGᵀCG. Finding the regions is only part of the job.</p>
+<p class="hint">C has blocks (I − nnᵀ)/s at nonzero gradients. Zero gradients require the selected flat constraints. The ellipse illustrates one norm block, not an independently applied pixelwise formula for the full isotropic TV prox.</p>
+</div></div>
+</section>
+<footer class="foot">Standalone educational illustration. Panel 1 uses a browser-based dual coordinate solver on a fixed 4 × 4 grid, with a displayed primal–dual gap; panels 2–3 use analytical formulas. No fastprox kernels or external dependencies are loaded. This is not a replacement for the library's certification or extreme-scale tests.</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const fmt=x=>Math.abs(x)<5e-9?'0':Number(x.toFixed(4)).toString();
+const sci=x=>x===0?'0':x<.001?x.toExponential(1):fmt(x);
+const palette=['#ccebe5','#ffe1bf','#d9e3ff','#ebdaf7','#f6d5df','#daf0c3','#d5eaf5','#f2e7ba'];
+function gridEdges(rows,cols){const edges=[];for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const i=r*cols+c;if(c+1<cols)edges.push([i,i+1]);if(r+1<rows)edges.push([i,i+cols]);}return edges;}
+const edges=gridEdges(4,4);
+function solveTV(x,tau,es=edges){
+  const z=x.slice(),p=es.map(()=>0);
+  if(tau===0)return {z,p,gap:0,iterations:0,converged:true};
+  let gap=Infinity,iteration=0;
+  const target=1e-12;
+  for(;iteration<20000;iteration++){
+    for(let e=0;e<es.length;e++){
+      const [a,b]=es[e],next=Math.max(-tau,Math.min(tau,p[e]+(z[b]-z[a])/2));
+      const delta=next-p[e];p[e]=next;z[a]+=delta;z[b]-=delta;
+    }
+    if(iteration%8===0){
+      gap=0;for(let e=0;e<es.length;e++){const [a,b]=es[e],d=z[b]-z[a];gap+=tau*Math.abs(d)-p[e]*d;}
+      if(gap<=target)break;
+    }
+  }
+  // Reconstruct stationarity from the final dual to avoid accumulated drift.
+  const out=x.slice();for(let e=0;e<es.length;e++){const [a,b]=es[e];out[a]+=p[e];out[b]-=p[e];}
+  gap=0;for(let e=0;e<es.length;e++){const [a,b]=es[e],d=out[b]-out[a];gap+=tau*Math.abs(d)-p[e]*d;}
+  return {z:out,p,gap:Math.max(0,gap),iterations:iteration+1,converged:gap<=1e-10};
+}
+function components(z,tau,es=edges){
+  const parent=z.map((_,i)=>i);function root(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
+  const tolerance=1e-8*Math.max(1,...z.map(Math.abs));
+  if(tau>0)for(const [a,b]of es)if(Math.abs(z[a]-z[b])<=tolerance){const ra=root(a),rb=root(b);parent[Math.max(ra,rb)]=Math.min(ra,rb);}
+  const labels=z.map((_,i)=>root(i)),unique=[...new Set(labels)],canonical=labels.map(x=>unique.indexOf(x)),sizes=unique.map((_,i)=>canonical.filter(x=>x===i).length);
+  return {labels:canonical,sizes,count:unique.length,tolerance};
+}
+function projectedImpulse(comp,index){return comp.labels.map(l=>l===comp.labels[index]?1/comp.sizes[l]:0);}
+function cycleState(c){return {p:[c,c,c,c],divergence:[0,0,0,0],correct:[.25,.25,.25,.25],strict:Math.abs(c)<1?[.25,.25,.25,.25]:[1,0,0,0]};}
+function curvature(s,angle){const theta=angle*Math.PI/180,n=[Math.cos(theta),Math.sin(theta)],t=s/(1+s);return {n,t,J:[[t+(1-t)*n[0]*n[0],(1-t)*n[0]*n[1]],[(1-t)*n[0]*n[1],t+(1-t)*n[1]*n[1]]]};}
+const presets={split:Array.from({length:16},(_,i)=>i%4<2?0:3),flat:Array(16).fill(1),spike:Array.from({length:16},(_,i)=>i===5?4:0),ramp:Array.from({length:16},(_,i)=>(i%4+Math.floor(i/4))*.5),checker:Array.from({length:16},(_,i)=>(i%4+Math.floor(i/4))%2?3:0)};
+let input=presets.split.slice(),selected=0;
+function cellColor(value){const t=Math.max(0,Math.min(1,(value+2)/6));return `hsl(206 65% ${96-39*t}%)`;}
+function responseColor(value){const t=Math.min(1,Math.abs(value));return value<0?`hsl(22 85% ${96-35*t}%)`:`hsl(164 50% ${96-38*t}%)`;}
+function fillGrid(id,values,kind,comp){
+  $(id).innerHTML=values.map((v,i)=>{const chosen=i===selected,color=kind==='solution'?palette[comp.labels[i]%palette.length]:kind==='input'?cellColor(v):responseColor(v),label=`Row ${Math.floor(i/4)+1}, column ${i%4+1}: ${fmt(v)}`;
+    return kind==='input'?`<button class="pixel ${chosen?'selected':''}" style="background:${color}" data-pixel="${i}" aria-label="${label}" aria-pressed="${chosen}">${fmt(v)}</button>`:`<div class="pixel ${chosen?'selected':''}" style="background:${color}" aria-label="${label}">${fmt(v)}${kind==='solution'?`<small>R${comp.labels[i]+1}</small>`:''}</div>`;
+  }).join('');
+}
+function renderRegions(){
+  const tau=Number($('tau').value),epsilon=10**Number($('poke').value),base=solveTV(input,tau),comp=components(base.z,tau),perturbed=input.slice();perturbed[selected]+=epsilon;
+  const shifted=solveTV(perturbed,tau),nextComp=components(shifted.z,tau),pred=projectedImpulse(comp,selected),actual=shifted.z.map((v,i)=>(v-base.z[i])/epsilon),error=Math.max(...actual.map((v,i)=>Math.abs(v-pred[i]))),same=comp.labels.every((v,i)=>v===nextComp.labels[i]) && edges.every(([a,b])=>comp.labels[a]===comp.labels[b] || Math.sign(base.z[b]-base.z[a])===Math.sign(shifted.z[b]-shifted.z[a]));
+  $('tau-out').textContent=fmt(tau);$('pixel-out').textContent=fmt(input[selected]);$('pixel-label').textContent=`Selected input: row ${Math.floor(selected/4)+1}, column ${selected%4+1}`;$('pixel-value').value=input[selected];$('poke-out').textContent=fmt(epsilon);
+  fillGrid('input-grid',input,'input',comp);fillGrid('solution-grid',base.z,'solution',comp);fillGrid('prediction-grid',pred,'response',comp);fillGrid('actual-grid',actual,'response',comp);
+  $('region-count').textContent=comp.count;$('team-size').textContent=comp.sizes[comp.labels[selected]];$('response-error').textContent=sci(error);$('gap').textContent=sci(Math.max(base.gap,shifted.gap));
+  const bad=!base.converged||!shifted.converged;
+  $('region-note').className='notice'+(bad||!same||error>1e-5?' warn':'');
+  $('region-note').textContent=bad?'A solve did not reach the requested gap. Treat this comparison as approximate.':!same?'The poke changed the selected regions or boundary signs. A derivative describes a local piece; this finite step crossed a boundary (or exposed a kink), so agreement is not expected.':error>1e-5?'The response differs despite matching numerical labels. Near a kink or an unresolved numerical boundary, a selected projector need not predict this one-sided finite step.':'The poke stays on the selected piece: the measured change agrees with the region-average prediction. The total response sums to 1 because TV preserves the image mean.';
+  const head='<tr><th></th>'+input.map((_,i)=>`<th>${i+1}</th>`).join('')+'</tr>';
+  $('matrix').innerHTML='<table class="matrix" aria-label="Selected region Jacobian"><thead>'+head+'</thead><tbody>'+input.map((_,i)=>'<tr><th>'+(i+1)+'</th>'+input.map((_,j)=>{const v=comp.labels[i]===comp.labels[j]?1/comp.sizes[comp.labels[i]]:0;return `<td style="background:${v?palette[comp.labels[i]%palette.length]:'white'}">${fmt(v)}</td>`;}).join('')+'</tr>').join('')+'</tbody></table>';
+}
+function mini(id,values){$(id).innerHTML=values.map(v=>`<div class="pixel" style="background:${responseColor(v)}">${fmt(v)}</div>`).join('');}
+function renderCycle(){const c=Number($('circulation').value),state=cycleState(c),sat=Math.abs(c)===1;
+  $('circulation-out').textContent=fmt(c);const paths=c>=0?['M145 78H290','M347 127V215','M295 268H150','M92 220V130']:['M290 78H145','M347 215V127','M150 268H295','M92 130V220'];
+  $('flow-paths').innerHTML=paths.map(d=>`<path d="${d}" marker-end="url(#flow-arrow)"/>`).join('');$('flow-paths').setAttribute('stroke',sat?'#b44c12':'#087f78');$('flow-paths').setAttribute('opacity',c===0?'.25':'1');
+  for(const place of ['top','bottom','left','right'])$('flow-'+place).textContent=fmt(Math.abs(c));
+  $('cycle-note').className='notice'+(sat?' warn':'');$('cycle-note').textContent=sat?'Every edge is saturated, yet the image and net forces are unchanged. The strict dual-only rule now gives the wrong derivative.':'Every edge is strictly inside its bound. Both rules select the same flat region. Push the circulation to +1 or −1 to reveal the trap.';
+  mini('correct-cycle',state.correct);mini('wrong-cycle',state.strict);$('cycle-matrices').textContent=sat?'True J = ¼ · 1 1ᵀ (rank 1). Dual-only J = I (rank 4).':'Both selections: J = ¼ · 1 1ᵀ (rank 1).';
+}
+function renderCurvature(){const s=Number($('gradient-size').value),angle=Number($('gradient-angle').value),{n,t,J}=curvature(s,angle),R=110;
+  $('gradient-size-out').textContent=fmt(s);$('gradient-angle-out').textContent=angle+'°';$('ellipse').setAttribute('ry',R*t);$('ellipse').setAttribute('transform',`rotate(${-angle} 220 175)`);$('radial').setAttribute('d',`M${220-R*n[0]} ${175+R*n[1]}L${220+R*n[0]} ${175-R*n[1]}`);$('radial-label').setAttribute('x',220+(R+16)*n[0]);$('radial-label').setAttribute('y',175-(R+16)*n[1]);$('response-arrow').setAttribute('d',`M220 175L${220+R*J[0][0]} ${175-R*J[1][0]}`);
+  $('curvature-values').innerHTML=`Radial eigenvalue: 1<br>Tangential eigenvalue: s / (s + 1) = ${fmt(t)}<br>Curvature across n: 1/s = ${fmt(1/s)}<br><br>J = [ ${fmt(J[0][0])}, ${fmt(J[0][1])} ]<br>    [ ${fmt(J[1][0])}, ${fmt(J[1][1])} ]<br>h = (1, 0) → Jh = (${fmt(J[0][0])}, ${fmt(J[1][0])})`;
+}
+$('input-grid').addEventListener('click',event=>{const button=event.target.closest('[data-pixel]');if(!button)return;selected=Number(button.dataset.pixel);renderRegions();const replacement=$('input-grid').querySelector(`[data-pixel="${selected}"]`);if(replacement)replacement.focus();});
+document.querySelectorAll('[data-preset]').forEach(button=>button.addEventListener('click',()=>{input=presets[button.dataset.preset].slice();selected=0;renderRegions();}));
+$('tau').addEventListener('input',renderRegions);$('poke').addEventListener('input',renderRegions);$('pixel-value').addEventListener('input',()=>{input[selected]=Number($('pixel-value').value);renderRegions();});
+$('circulation').addEventListener('input',renderCycle);$('zero-flow').addEventListener('click',()=>{$('circulation').value=0;renderCycle();});$('saturate-flow').addEventListener('click',()=>{$('circulation').value=1;renderCycle();});
+$('gradient-size').addEventListener('input',renderCurvature);$('gradient-angle').addEventListener('input',renderCurvature);
+renderRegions();renderCycle();renderCurvature();
+</script>
+</body></html>

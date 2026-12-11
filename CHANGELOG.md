@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `fastprox.jax.prox`, `prox_conj` and the functions built on them accept an array for `tol` and `deriv_tol` (`tol=jnp.asarray(1e-6)`), as `fastprox.torch` accepts tensors; they raised `TypeError: unhashable type` from the cache of compiled functions, which such a call now skips.
+- The extension no longer prints `nanobind: leaked N instances!` when the interpreter exits with fastprox objects still alive, as after the README's PyTorch example, where the autograd graph holds them.
 - `LogPenalty` with λγ ≤ ε², where the objective is convex, reports no tie (audit of 2026-12-06). Just above the threshold λγ/ε the two objective values round equal, so `info.ties` counted a tie that does not exist and `tie="zero"` returned 0 there, with the derivative of that branch.
 - `graph_tv` and `tree_tv` accept a list of integers for `x`, as every other one-shot function does; they raised `TypeError`.
 - An output whose entries overlap each other (shape (4, 3) with strides (1, 1), from `as_strided`) is rejected with `FP_EINVAL` (audit of 2026-12-06): threads wrote the same entries, and the result depended on their number. Slices, transposes and reversals of plain arrays pass as before.

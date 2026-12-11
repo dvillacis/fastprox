@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lasso: shrink, select, solve</title>
+<style>
+:root{color-scheme:light;--ink:#17283d;--muted:#53647b;--paper:#f4f6fa;--blue:#235ce0;--green:#08796b;--orange:#af4f12}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:40px 24px}h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.1;letter-spacing:-.04em;margin:10px 0 20px}h2{font-size:1.4rem;line-height:1.3;margin:0 0 16px}h3{margin:0 0 8px;font-size:1.05rem}p{margin:8px 0 16px}.eyebrow{color:var(--green);font-weight:750;letter-spacing:.12em;font-size:.8rem;text-transform:uppercase}.intro{max-width:760px;color:var(--muted)}section{background:white;border:1px solid #dfe5ef;border-radius:20px;padding:24px;margin:24px 0;box-shadow:0 8px 28px #17283d05}.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}.mono,code{font-family:ui-monospace,SFMono-Regular,monospace;font-size:.92em}.formula{background:#eef3ff;border-radius:12px;padding:16px;overflow:auto}.sliders{display:grid;gap:16px}.slider{padding:12px;border:1px solid #dde4ef;border-radius:12px}.slider label{display:flex;justify-content:space-between;font-weight:650}input[type=range]{width:100%;accent-color:var(--blue)}button,select{font:inherit;border:1px solid #c8d2e3;background:white;color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}button:hover{background:#edf2ff}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8bafff;outline-offset:3px}button.active{background:var(--blue);color:white;border-color:var(--blue)}.buttons{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.hint{font-size:.9rem;color:var(--muted)}.tag{font-size:.8rem;padding:2px 8px;border-radius:5px;background:#e8f5f1;color:var(--green)}.tag.zero{background:#fff0e6;color:var(--orange)}table{width:100%;border-collapse:collapse;font-size:.93rem;margin:12px 0}td,th{text-align:left;padding:9px 7px;border-bottom:1px solid #e5eaf2}svg{width:100%;max-height:340px;display:block}svg text{font-family:system-ui,sans-serif;fill:var(--muted);font-size:13px}.notice{border-left:4px solid var(--orange);padding:8px 14px;background:#fff8f2}.steps{display:flex;gap:8px;flex-wrap:wrap}.stepdata{min-height:150px}.foot{font-size:.85rem;color:var(--muted)}@media(max-width:740px){.grid{grid-template-columns:1fr}main{padding:24px 14px}section{padding:18px}}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">An interactive mathematical playground</div>
+<h1>Lasso: shrink, select, solve.</h1>
+<p class="intro">Think of soft thresholding as three little gates. A small input stays at zero. A large input passes through, paying a fixed “toll.” The structure tells a Newton step which gates allow movement.</p>
+<section>
+<h2>1 · Play with the gates</h2>
+<p>Here g(z) = λ‖z‖₁, with λ = 1 and γ = 1. The threshold is τ = γλ = 1.</p>
+<div class="formula mono">zᵢ = sign(uᵢ) max(|uᵢ| − 1, 0) &nbsp; · &nbsp; vᵢ = (uᵢ − zᵢ)/γ ∈ ∂g(z)ᵢ</div>
+<div class="grid" style="margin-top:20px"><div>
+<div class="sliders">
+<div class="slider"><label for="u0">Input u₁ <output id="o0"></output></label><input id="u0" type="range" min="-3" max="3" step="0.01" value="3"></div>
+<div class="slider"><label for="u1">Input u₂ <output id="o1"></output></label><input id="u1" type="range" min="-3" max="3" step="0.01" value="0.4"></div>
+<div class="slider"><label for="u2">Input u₃ <output id="o2"></output></label><input id="u2" type="range" min="-3" max="3" step="0.01" value="-2"></div>
+</div>
+<div class="buttons"><button id="reset">Reset example</button><button id="kink">Put u₁ exactly at +1</button></div>
+<label for="side">At an exact threshold:</label> <select id="side"><option value="inside">Zero side (default)</option><option value="live">Live side</option></select>
+<p class="hint">The side selector changes derivatives only at |uᵢ| = 1. The forward output does not change.</p>
+</div><div>
+<table><thead><tr><th>Coordinate</th><th>zᵢ</th><th>vᵢ</th><th>Selected state</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="matrices" class="formula mono" aria-live="polite"></div>
+<p id="direction" class="hint"></p>
+<p>J = P is the derivative of the prox. W = I − P is the second matrix in the SCD pair. Their roles become visible in the next panel.</p>
+</div></div>
+</section>
+<section>
+<h2>2 · See the subspace, one coordinate at a time</h2>
+<div class="grid"><div>
+<label for="coord">Inspect coordinate:</label> <select id="coord"><option value="0">1</option><option value="1">2</option><option value="2">3</option></select>
+<svg viewBox="0 0 440 340" role="img" aria-labelledby="plot-title plot-desc">
+<title id="plot-title">Graph of the subgradient of absolute value</title><desc id="plot-desc">Horizontal branches at v equals minus and plus one connect through a vertical segment at z equals zero. The selected tangent is horizontal on a live coordinate and vertical on a zero coordinate.</desc>
+<defs><clipPath id="clip"><rect x="24" y="20" width="392" height="295"/></clipPath></defs>
+<path d="M24 170H416 M220 20V315" fill="none" stroke="#d3dce9"/>
+<text x="405" y="190">z</text><text x="230" y="30">v</text><text x="230" y="94">+1</text><text x="230" y="263">−1</text>
+<path d="M24 255H220V85H416" fill="none" stroke="#8192aa" stroke-width="5" stroke-linejoin="round"/>
+<g clip-path="url(#clip)"><path id="tangent" fill="none" stroke="#235ce0" stroke-width="3" stroke-dasharray="7 5"/><circle id="point" r="7" fill="#08796b" stroke="white" stroke-width="2"/></g>
+</svg>
+<p class="hint">Grey: graph of ∂|z|. Green: (zᵢ, vᵢ). Blue dashed: the selected subspace translated to that point. The subspace itself consists of increments through the origin.</p>
+</div><div>
+<div id="geometry" class="formula"></div>
+<p>For all three coordinates together, the SCD subspace is</p>
+<div class="formula mono">𝓛 = { (δz, δv) = (P h, W h) : h ∈ ℝ³ }.</div>
+<p>This lives in six dimensions: three primal increments and three subgradient increments. The smaller space L = range P describes only the primal movement.</p>
+<p class="notice">At uᵢ = +1, both the horizontal and vertical limits are valid. Their average slope ½ is a Clarke generalized derivative, but is not a limiting Jacobian of scalar soft thresholding. It does not give this SCD selection.</p>
+<p class="hint">Here γ = 1. For general γ &gt; 0, the graph construction is range(B, (I − B)/γ). For the projector B = P, that is the same subspace as range(P, I − P).</p>
+</div></div>
+</section>
+<section>
+<h2>3 · Let the selected gates guide a Newton step</h2>
+<p>A complete Lasso problem: minimize ½‖Az − b‖² + ‖z‖₁, with A = diag(2, 1, 1), b = (3, 0.4, −2). Start at x = (0, 0, 0) and use γ = 0.2. This fixed example is independent of the sliders above.</p>
+<div class="steps"><button class="active" data-stage="0">① Forward step</button><button data-stage="1">② Prox + structure</button><button data-stage="2">③ Newton correction</button><button data-stage="3">④ Check solution</button></div>
+<div id="stepdata" class="stepdata" aria-live="polite"></div>
+<p class="hint">This diagonal quadratic example identifies the final support and signs immediately. That is why one Newton correction reaches the solution. General Lasso problems may need several selections and a safeguard; singular reduced Hessians require additional handling.</p>
+</section>
+<p class="foot">Standalone illustration of the proposed SCD specification. The calculations run locally in your browser and do not call the fastprox kernels. No network access or dependencies required.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = x => Math.abs(x) < 1e-10 ? '0' : Number(x.toFixed(4)).toString();
+function softCase(u, side='inside') {
+  const z = u.map(x => Math.sign(x)*Math.max(Math.abs(x)-1,0));
+  const p = u.map(x => +(Math.abs(x)>1 || (Math.abs(x)===1 && side==='live')));
+  return {z, v:u.map((x,i)=>x-z[i]), p, w:p.map(x=>1-x)};
+}
+function render() {
+  const u = [0,1,2].map(i=>Number($('u'+i).value));
+  const {z,v,p,w} = softCase(u,$('side').value);
+  for(let i=0;i<3;i++) $('o'+i).textContent=fmt(u[i]);
+  $('rows').innerHTML=u.map((x,i)=>`<tr><td>${i+1}</td><td>${fmt(z[i])}</td><td>${fmt(v[i])}</td><td><span class="tag ${p[i]?'':'zero'}">${p[i]?'FREE':'ZERO'}</span>${Math.abs(x)===1?' · kink':''}</td></tr>`).join('');
+  $('matrices').textContent=`J = P = diag(${p.join(', ')}) · W = diag(${w.join(', ')})`;
+  $('direction').textContent=`For an input perturbation h = (0.1, 0.1, 0.1), the selected linear map gives δz = (${p.map(x=>fmt(.1*x)).join(', ')}). At a kink, this is one selected limiting map; the actual directional derivative depends on which side h enters.`;
+  const i=Number($('coord').value), px=220+70*z[i], py=170-85*v[i];
+  $('point').setAttribute('cx',px); $('point').setAttribute('cy',py);
+  $('tangent').setAttribute('d',p[i]?`M24 ${py}H416`:`M${px} 20V315`);
+  $('geometry').innerHTML=p[i]?'<strong>Open gate: the primal can move.</strong><br>δzᵢ is free; δvᵢ = 0.<br>The sign stays fixed on this piece, so the subgradient stays at +1 or −1.':'<strong>Closed gate: the primal stays at zero.</strong><br>δzᵢ = 0; δvᵢ is free.<br>The input can move inside the threshold interval while the output stays zero.';
+}
+const stages=[
+'<h3>Take a gradient step</h3><p>∇f(0) = Aᵀ(A·0 − b) = (−6, −0.4, 2).</p><div class="formula mono">u = x − 0.2∇f(x) = (1.2, 0.08, −0.4)</div>',
+'<h3>Shrink with threshold τ = 0.2</h3><div class="formula mono">ẑ = (1, 0, −0.2)<br>v̂ = (u − ẑ)/0.2 = (1, 0.4, −1)<br>P = diag(1, 0, 1) · W = diag(0, 1, 0)</div><p>The first and third gates are open. The second coordinate stays zero.</p>',
+'<h3>Correct on the selected support</h3><p>H = AᵀA = diag(4, 1, 1). The stationarity residual is ŷ = ∇f(ẑ) + v̂ = (−1, 0, 0.8).</p><div class="formula mono">(P H P + W)s = −P ŷ<br>diag(4, 1, 1)s = (1, 0, −0.8)<br>s = (0.25, 0, −0.8)<br>ẑ + s = (1.25, 0, −1)</div>',
+'<h3>The residual is zero</h3><div class="formula mono">z* = (1.25, 0, −1)<br>∇f(z*) = (−1, −0.4, 1)<br>v* = (1, 0.4, −1) ∈ ∂‖z*‖₁<br>∇f(z*) + v* = (0, 0, 0)</div><p>This is the convex optimality condition. The inactive coordinate is valid because its subgradient 0.4 lies in [−1, 1].</p>'
+];
+function stage(k){$('stepdata').innerHTML=stages[k];document.querySelectorAll('[data-stage]').forEach(b=>b.classList.toggle('active',Number(b.dataset.stage)===k));}
+for(let i=0;i<3;i++) $('u'+i).addEventListener('input',render);
+$('side').addEventListener('change',render);$('coord').addEventListener('change',render);
+$('reset').addEventListener('click',()=>{[3,.4,-2].forEach((x,i)=>$('u'+i).value=x);$('side').value='inside';render();});
+$('kink').addEventListener('click',()=>{$('u0').value=1;$('coord').value=0;render();});
+document.querySelectorAll('[data-stage]').forEach(b=>b.addEventListener('click',()=>stage(Number(b.dataset.stage))));
+render();stage(0);
+</script>
+</body></html>

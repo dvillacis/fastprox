@@ -289,3 +289,14 @@ def test_tv_rejects_bad_values(bad):
     with pytest.raises(ValueError, match="finite and >= 0"):
         fpj.tv_iso(x, 1.0, pixel_weights=w[0])
     jax.jit(fpj.tv_iso)(x, 1.0)  # traced: no check, no error
+
+
+def test_array_tolerances():
+    """tol and deriv_tol as arrays (as fastprox.torch takes tensors): they
+    cannot be hashed for the jit cache, which raised TypeError (audit of
+    2026-12-06)."""
+    x = jnp.asarray(np.random.default_rng(0).standard_normal((6, 7)))
+    op = fp.TVIso()
+    np.testing.assert_array_equal(fpj.prox(op, x, 0.3, tol=jnp.asarray(1e-6)), fpj.prox(op, x, 0.3, tol=1e-6))
+    g = jax.grad(lambda t: fpj.prox(op, t, 0.3, deriv_tol=jnp.asarray(1e-8)).sum())(x)
+    assert np.isfinite(np.asarray(g)).all()
