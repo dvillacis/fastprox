@@ -106,6 +106,10 @@ _CACHE_ATTR = "_fpj_jit"
 def _jitted(spec, build, want_gamma):
     key = (build.__name__, spec.spectral, spec.conj, spec.threads, tuple(sorted(spec.call.items())),
            spec.names, tuple(sorted(spec.deriv.items())), spec.accuracy, want_gamma)
+    try:
+        hash(key)
+    except TypeError:  # an array for tol or deriv_tol: no cache, as for an unhashable constant
+        return build(spec, want_gamma)
     if isinstance(spec.op, (Operator, Spectral)):
         cache = spec.op.__dict__.setdefault(_CACHE_ATTR, {})
     else:
