@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.7] — 2026-12-11
+
+A patch release with the fixes of the audit of 2026-12-06 and no change to the ABI: no function is added and no signature changes. Most fixes are to derivatives that were wrong without an error, and the prox itself is unchanged in all of them: isotropic TV with pixel weights and one active axis, hyperplanes and half-spaces with a box where the multiplier is not unique, sorted ℓ1 at a zero threshold, balls of radius 0 at x = 0, and graph, tree and anisotropic TV with weights many orders of magnitude apart. Anisotropic TV's `deriv.exact` is now a max-flow certificate of the saved regions; a kept solve costs about 6% more on a 512 × 512 image in the macOS arm64 wheel. Three changes can reject or redirect calls that ran before: an output whose entries overlap each other returns `FP_EINVAL`, `fastprox.jax.tv_iso` and `tv_aniso` reject negative or non-finite `gamma` and weights, and the CUDA plugin is no longer searched in the current directory or, on Windows, in `PATH`. The macOS arm64 wheel is built on `macos-15`; it was timed against 1.0.6 before the tag, and no kernel is slower.
+
 ### Changed
 
 - The macOS arm64 wheel is built on `macos-15`: GitHub retired the `macos-14` runner, and the wheels job, which a release needs, was cancelled without one (found on 2026-12-11).
