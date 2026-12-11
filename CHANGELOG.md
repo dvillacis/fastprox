@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The macOS arm64 wheel is built on `macos-15`: GitHub retired the `macos-14` runner, and the wheels job, which a release needs, was cancelled without one (found on 2026-12-11).
 - CI and release workflows (audit of 2026-12-06). The documentation site deploys on each version tag, the one that publishes to PyPI, rather than on a GitHub release: none was made after 1.0.1, so the site stayed at 1.0.1 through 1.0.6. The `interop` job runs the whole test suite with PyTorch, JAX and PyProximal installed; it ran three files, and 37 framework tests in the others, all of `test_pyproximal.py` among them, ran nowhere. The actions that build and publish the wheels are pinned to commits. The `profile` workflow compiles again (it lacked `-Isrc` and `parallel.cpp` since 2026-10-23).
 
 ### Removed

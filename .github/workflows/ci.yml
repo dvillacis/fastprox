@@ -177,7 +177,9 @@ jobs:
     strategy:
       matrix:
         # macos-15-intel builds the x86_64 wheel natively, so its tests run.
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-14, macos-15-intel, windows-latest]
+        # macos-15 for arm64: GitHub retired macos-14, where the job was
+        # cancelled without a runner (2026-12-11).
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: pypa/cibuildwheel@c923d83ad9c1bc00211c5041d0c3f73294ff88f6  # v3.1.4
