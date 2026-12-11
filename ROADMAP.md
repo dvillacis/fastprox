@@ -9,7 +9,7 @@ section.
 
 Status: `[x]` done · `[~]` in progress or partly done · `[ ]` not started
 
-**Where things stand (2026-12-11):** 1.0.7 is being released: the fixes of the audit of 2026-12-06, most of them derivatives that were wrong without an error (isotropic TV with pixel weights, hyperplanes with a box, sorted ℓ1 at a zero threshold, balls of radius 0, TV with weights far apart), anisotropic TV's `deriv.exact` as a max-flow certificate, and the CI and release workflows. No release is scheduled; the GPU backend and the candidates follow as users need them.
+**Where things stand (2026-12-11):** 1.0.7 is released: the fixes of the audit of 2026-12-06, most of them derivatives that were wrong without an error (isotropic TV with pixel weights, hyperplanes with a box, sorted ℓ1 at a zero threshold, balls of radius 0, TV with weights far apart), anisotropic TV's `deriv.exact` as a max-flow certificate, and the CI and release workflows. No release is scheduled; the GPU backend and the candidates follow as users need them.
 
 ## 1.x — parameters per row
 
@@ -435,7 +435,7 @@ A review of 2026-10-28 checked, operator by operator, that the structure of 1.0.
 - [x] Smaller fixes (PRs #171, #172): `LogPenalty` without a tie when convex; `graph_tv` and `tree_tv` take lists; array tolerances in `fastprox.jax`; no leak message at exit.
 - [x] CI and release (PRs #168, #173): docs deploy on version tags; the `interop` job runs the whole suite; publish-path actions pinned to commits; the arm64 wheel on `macos-15`.
 - [ ] Not done, by choice: per-row steps on a non-last axis one call per entry (about 17× slower, not rerun); the near-copies listed by the audit (`_run_tie`, the `lam` logic, the SVD correction, the conjugate transforms in `driver.hpp`); `Context.step`, never read by the library but public.
-- [ ] R1: 1.0.7: the version, CHANGELOG, full suites, the sanitizer and ThreadSanitizer builds, the fuzz driver, the `abi` job (no function added), a TestPyPI dry run, timing the CI-built macOS wheel against 1.0.6 (done 2026-12-11: no kernel slower), the tag.
+- [x] R1: 1.0.7: the version, CHANGELOG, full suites, the sanitizer and ThreadSanitizer builds, the fuzz driver, the `abi` job (no function added), a TestPyPI dry run, timing the CI-built macOS wheel against 1.0.6 (done 2026-12-11: no kernel slower), the tag.
 
 ## Decisions and deviations from the spec
 
