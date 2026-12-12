@@ -78,6 +78,35 @@ def test_threads_bitwise(name):
     assert outs[0] == outs[1] == outs[2]
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_axis_before_other_dimensions(name):
+    """Steps on an axis that is not the last (audit of 2026-12-06, finding 18:
+    elementwise operators walk the entries with the axis last): the same bits
+    as with the axis moved last, kept or not, in place, through strides and
+    for any thread count, and the derivatives read the same saved point."""
+    build, theta, _, gamma = CASES[name][:4]
+    op = build(theta)
+    rng = np.random.default_rng(7)
+    x = rng.normal(scale=1.5, size=(40, N, 50))  # above the parallel threshold
+    s = _steps(gamma, 2000, 8).reshape(40, 50)
+    xl = np.ascontiguousarray(np.moveaxis(x, 1, -1))
+    ref, cref = op.prox(xl, s, keep=True)
+    ref = np.moveaxis(ref, -1, 1)
+    np.testing.assert_array_equal(op.prox(x, s, axis=1), ref)
+    for t in (1, 3, 8):
+        z, ctx = op.prox(x, s, axis=1, keep=True, threads=t)
+        np.testing.assert_array_equal(z, ref)
+    dx = rng.normal(size=x.shape)
+    np.testing.assert_array_equal(op.jvp(ctx, dx), np.moveaxis(op.jvp(cref, np.moveaxis(dx, 1, -1)), -1, 1))
+    y = x.copy()
+    _, ctx = op.prox(y, s, axis=1, out=y, keep=True)  # in place: x is saved before it is overwritten
+    np.testing.assert_array_equal(y, ref)
+    np.testing.assert_array_equal(op.jvp(ctx, dx), np.moveaxis(op.jvp(cref, np.moveaxis(dx, 1, -1)), -1, 1))
+    xf = x.astype(np.float32)[::-1, :, ::2]
+    np.testing.assert_array_equal(op.prox(xf, s[::-1, ::2], axis=1),
+                                  np.moveaxis(op.prox(np.moveaxis(xf, 1, -1), s[::-1, ::2]), -1, 1))
+
+
 IMAGE = {
     "tv_aniso": (lambda: fp.TVAniso(2, [1.0, 0.6]), (3, 9, 8)),
     "tv_aniso_3d": (lambda: fp.TVAniso(3), (2, 5, 4, 6)),
