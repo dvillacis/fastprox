@@ -200,11 +200,60 @@ fp_status prox_driver(const fp_op &op, const Arr &x, const Arr &out, int axis, d
     if (op.elementwise()) {
         const ElemPlan p = make_elem_plan(x.ndim, x.shape, axis, op.axis_params() || steps != nullptr, 2, st);
         const RowOfPos rp = row_of_pos(x.ndim, x.shape, axis);
-        const int64_t xs = p.stride[0][p.ndim - 1], os = p.stride[1][p.ndim - 1];
         T *save = keep ? ws.xs<T>() : nullptr;
         if (p.numel < kParallelMin) nt = 1;
         const int64_t E = elem_piece(p.numel, nt), nch = ceil_div(p.numel, E);
         std::atomic<int64_t> nties{0};  // integer sums: the same for any order
+        if (steps && !conj && rp.inner > 1 && p.numel > 0) {
+            // Steps on an axis with dimensions after it (audit of 2026-12-06,
+            // finding 18): a C-order run crossed a row at each entry, one
+            // kernel call per entry (18 times slower than on the last axis).
+            // The entries are independent, so they are walked in tiles of kB
+            // entries of the axis by kJ rows, each row's piece in one call;
+            // whole rows would pass over a large array once per row. x is
+            // saved before, in C order, which the derivatives read.
+            if (save) {
+                const int64_t s0 = p.stride[0][p.ndim - 1];
+                parallel_for(nt, nch, 1, [&](int, int64_t c0, int64_t c1) {
+                    p.for_runs(c0 * E, std::min(p.numel, c1 * E),
+                               [&](const int64_t *off, int64_t len, int64_t pos, int64_t, int64_t) {
+                                   gather(xd + off[0], s0, save + pos, len);
+                               });
+                });
+            }
+            // The plan of the rows: the dimensions other than the axis, so a
+            // position in it is the row's index.
+            int64_t rshape[FP_MAX_NDIM], rstr[2][FP_MAX_NDIM];
+            for (int d = 0, k = 0; d < x.ndim; ++d) {
+                if (d == axis) continue;
+                rshape[k] = x.shape[d];
+                rstr[0][k] = x.strides[d];
+                rstr[1][k++] = out.strides[d];
+            }
+            const int64_t *rst[2] = {rstr[0], rstr[1]};
+            const ElemPlan q = make_elem_plan(x.ndim - 1, rshape, 0, false, 2, rst);
+            constexpr int64_t kB = 64, kJ = 64;  // the fastest of four sizes timed
+            const int64_t n = rp.n, xa = x.strides[axis], oa = out.strides[axis];
+            const int64_t nb = ceil_div(n, kB), nj = ceil_div(rp.inner, kJ), nouter = q.numel / rp.inner;
+            const int64_t xr = q.stride[0][q.ndim - 1], orr = q.stride[1][q.ndim - 1];
+            parallel_for(nt, nouter * nb * nj, std::max<int64_t>(1, E / (kB * kJ)), [&](int, int64_t t0, int64_t t1) {
+                int64_t local = 0;
+                for (int64_t t = t0; t < t1; ++t) {
+                    const int64_t a0 = t / nj % nb * kB, m = std::min(kB, n - a0);
+                    const int64_t r0 = t / (nb * nj) * rp.inner + t % nj * kJ;
+                    const int64_t r1 = std::min(r0 + kJ, (r0 / rp.inner + 1) * rp.inner);
+                    q.for_runs(r0, r1, [&](const int64_t *off, int64_t len, int64_t row, int64_t, int64_t) {
+                        for (int64_t i = 0; i < len; ++i)
+                            local += op.prox_run(xd + off[0] + i * xr + a0 * xa, xa, od + off[1] + i * orr + a0 * oa,
+                                                 oa, m, steps->at(row + i), a0, 1, nullptr, false, sigma, tie);
+                    });
+                }
+                nties.fetch_add(local, std::memory_order_relaxed);
+            });
+            if (ties) *ties = nties.load();
+            return FP_OK;
+        }
+        const int64_t xs = p.stride[0][p.ndim - 1], os = p.stride[1][p.ndim - 1];
         std::atomic<bool> ovf{false};
         parallel_for(nt, nch, 1, [&](int, int64_t c0, int64_t c1) {
             int64_t local = 0;

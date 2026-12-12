@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- An array of steps on an axis that is not the last one, for the elementwise operators (`fp_prox_steps`, `prox(x, steps, axis=0)`; audit of 2026-12-06, finding 18): the prox made one kernel call per entry, 18 times slower than on the last axis. It now walks the entries in tiles of 64 entries of the axis by 64 rows, each row's piece in one call. `Soft` on 2000 × 2000 with one step per column: 18.8 → 2.7 ms on one thread and 3.0 → 0.5 ms on 8 (Apple M5), against 0.9 and 0.2 ms on the last axis, where the kernel runs on contiguous entries. Results are the same bits. `jvp` and `vjp` are unchanged, about 2.4 times slower than on the last axis.
+
 ## [1.0.7] — 2026-12-11
 
 A patch release with the fixes of the audit of 2026-12-06 and no change to the ABI: no function is added and no signature changes. Most fixes are to derivatives that were wrong without an error, and the prox itself is unchanged in all of them: isotropic TV with pixel weights and one active axis, hyperplanes and half-spaces with a box where the multiplier is not unique, sorted ℓ1 at a zero threshold, balls of radius 0 at x = 0, and graph, tree and anisotropic TV with weights many orders of magnitude apart. Anisotropic TV's `deriv.exact` is now a max-flow certificate of the saved regions; a kept solve costs about 6% more on a 512 × 512 image in the macOS arm64 wheel. Three changes can reject or redirect calls that ran before: an output whose entries overlap each other returns `FP_EINVAL`, `fastprox.jax.tv_iso` and `tv_aniso` reject negative or non-finite `gamma` and weights, and the CUDA plugin is no longer searched in the current directory or, on Windows, in `PATH`. The macOS arm64 wheel is built on `macos-15`; it was timed against 1.0.6 before the tag, and no kernel is slower.
