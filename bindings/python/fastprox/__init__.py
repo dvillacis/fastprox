@@ -837,25 +837,25 @@ class Operator:
         """Raises when the operator has no Euclidean conjugate (the framework
         wrappers call it before tracing)."""
 
-    def _run(self, x, step, axis, out, threads, keep, ctx, copy, conj):
+    def _run(self, x, step, axis, out, threads, keep, ctx, copy, conj, tie=0):
         axis, threads = _axis_threads(axis, threads)
         x = _input(x, copy)
         z = _output(x, out)
         step, steps = _steps(step, conj, self, x.shape, axis)
         if not keep:
             try:
-                _C.prox(self._op, step, x, z, axis, threads, False, None, conj, steps=steps)
+                _C.prox(self._op, step, x, z, axis, threads, False, None, conj, tie=tie, steps=steps)
             except (TypeError, ValueError):
                 x, steps = _restage(out, x, steps)
-                _C.prox(self._op, step, x, z, axis, threads, False, None, conj, steps=steps)
+                _C.prox(self._op, step, x, z, axis, threads, False, None, conj, tie=tie, steps=steps)
             return z
         ctx = self._context(x, axis, threads, ctx)
         with ctx.lock:
             try:
-                res = _C.prox(self._op, step, x, z, axis, threads, True, ctx.ws, conj, steps=steps)
+                res = _C.prox(self._op, step, x, z, axis, threads, True, ctx.ws, conj, tie=tie, steps=steps)
             except (TypeError, ValueError):
                 x, steps = _restage(out, x, steps)
-                res = _C.prox(self._op, step, x, z, axis, threads, True, ctx.ws, conj, steps=steps)
+                res = _C.prox(self._op, step, x, z, axis, threads, True, ctx.ws, conj, tie=tie, steps=steps)
             ctx.info = Info(*res[:3])
             ctx.conj = conj
             ctx.step = step if steps is None else steps
@@ -1024,26 +1024,23 @@ class Operator:
 # ---------------------------------------------------------------------------
 
 
-class Soft(Operator):
-    r"""$g(z) = \lambda \sum_i w_i \lvert z_i \rvert$ (soft thresholding).
-    Parameters: weights (scalar when not given); ``grads.lam`` is also provided."""
+class _Lam:
+    """``lam`` as a derived parameter of an operator whose weights come first
+    in its parameters and enter as lam * weights (Soft, L1Box, Lq):
+    ``grads.lam`` and ``dparams["lam"]``."""
 
-    _elementwise = True
-
-    def __init__(self, lam=1.0, weights=None):
-        w = _vec(weights)
-        super().__init__(_C.soft(float(lam), w))
+    def _set_lam(self, lam, w):
         self.lam = float(lam)
         self._w = np.ones(1) if w is None else w
         self._w0 = float(self._w[0]) if self._w.size == 1 else None  # _fields without a matmul
-        self._layout = [("weights", self._w.size, w is None)]
 
     def _fields(self, gp):
         f = super()._fields(gp)
         if not self.lam > 0:
             f["lam"] = float("nan")
         else:  # w0 g0 is the one-entry product exactly
-            f["lam"] = (self._w0 * float(gp[0]) if self._w0 is not None else float(self._w @ gp)) / self.lam
+            f["lam"] = (self._w0 * float(gp[0]) if self._w0 is not None
+                        else float(self._w @ gp[:self._w.size])) / self.lam
         return f
 
     def _derived_dparams(self, name, value):
@@ -1052,6 +1049,19 @@ class Soft(Operator):
         if not self.lam > 0:
             raise ValueError("dparams['lam'] needs lam > 0")
         return {"weights": self._w * (float(value) / self.lam)}
+
+
+class Soft(_Lam, Operator):
+    r"""$g(z) = \lambda \sum_i w_i \lvert z_i \rvert$ (soft thresholding).
+    Parameters: weights (scalar when not given); ``grads.lam`` is also provided."""
+
+    _elementwise = True
+
+    def __init__(self, lam=1.0, weights=None):
+        w = _vec(weights)
+        super().__init__(_C.soft(float(lam), w))
+        self._set_lam(lam, w)
+        self._layout = [("weights", self._w.size, w is None)]
 
 
 class ElasticNet(Operator):
@@ -1175,7 +1185,7 @@ class LogBarrier(Operator):
         super().__init__(_C.log_barrier(float(lam)))
 
 
-class L1Box(Operator):
+class L1Box(_Lam, Operator):
     r"""$g(z) = \lambda \sum_i w_i \lvert z_i \rvert$ restricted to
     $\mathrm{lower} \le z \le \mathrm{upper}$:
     $z = \operatorname{clip}(\operatorname{soft}(x, \gamma \lambda w), \mathrm{lower}, \mathrm{upper})$
@@ -1190,28 +1200,10 @@ class L1Box(Operator):
         lo = np.atleast_1d(np.asarray(lower, np.float64))
         hi = np.atleast_1d(np.asarray(upper, np.float64))
         super().__init__(_C.l1_box(float(lam), w, _vec(lo), _vec(hi)))
-        self.lam = float(lam)
-        self._w = np.ones(1) if w is None else w
-        self._w0 = float(self._w[0]) if self._w.size == 1 else None  # _fields without a matmul
+        self._set_lam(lam, w)
         self._layout = [("weights", self._w.size, w is None),
                         ("lower", lo.size, np.ndim(lower) == 0),
                         ("upper", hi.size, np.ndim(upper) == 0)]
-
-    def _fields(self, gp):
-        f = super()._fields(gp)
-        if not self.lam > 0:
-            f["lam"] = float("nan")
-        else:
-            f["lam"] = (self._w0 * float(gp[0]) if self._w0 is not None
-                        else float(self._w @ gp[:self._w.size])) / self.lam
-        return f
-
-    def _derived_dparams(self, name, value):
-        if name != "lam":
-            return None
-        if not self.lam > 0:
-            raise ValueError("dparams['lam'] needs lam > 0")
-        return {"weights": self._w * (float(value) / self.lam)}
 
 
 class SOC(Operator):
@@ -1810,36 +1802,11 @@ class _Pointwise(Operator):
 
     def prox(self, x, gamma=1.0, *, axis=-1, out=None, threads=0, keep=False, ctx=None,
              copy=False, tie="nonzero"):
-        return self._run_tie(x, gamma, axis, out, threads, keep, ctx, copy, False, tie)
+        return self._run(x, gamma, axis, out, threads, keep, ctx, copy, False, _tie(tie))
 
     def prox_conj(self, y, sigma=1.0, *, axis=-1, out=None, threads=0, keep=False, ctx=None,
                   copy=False, tie="nonzero"):
-        return self._run_tie(y, sigma, axis, out, threads, keep, ctx, copy, True, tie)
-
-    def _run_tie(self, x, step, axis, out, threads, keep, ctx, copy, conj, tie):
-        t = _tie(tie)
-        axis, threads = _axis_threads(axis, threads)
-        x = _input(x, copy)
-        z = _output(x, out)
-        step, steps = _steps(step, conj, self, x.shape, axis)
-        if not keep:
-            try:
-                _C.prox(self._op, step, x, z, axis, threads, False, None, conj, tie=t, steps=steps)
-            except (TypeError, ValueError):
-                x, steps = _restage(out, x, steps)
-                _C.prox(self._op, step, x, z, axis, threads, False, None, conj, tie=t, steps=steps)
-            return z
-        ctx = self._context(x, axis, threads, ctx)
-        with ctx.lock:
-            try:
-                res = _C.prox(self._op, step, x, z, axis, threads, True, ctx.ws, conj, tie=t, steps=steps)
-            except (TypeError, ValueError):
-                x, steps = _restage(out, x, steps)
-                res = _C.prox(self._op, step, x, z, axis, threads, True, ctx.ws, conj, tie=t, steps=steps)
-            ctx.info = Info(*res[:3])
-            ctx.conj = conj
-            ctx.step = step if steps is None else steps
-        return z, ctx
+        return self._run(y, sigma, axis, out, threads, keep, ctx, copy, True, _tie(tie))
 
 
 class L0(_Pointwise):
@@ -1854,7 +1821,7 @@ class L0(_Pointwise):
         self._layout = [("weights", 1 if w is None else w.size, w is None or w.size == 1)]
 
 
-class Lq(_Pointwise):
+class Lq(_Lam, _Pointwise):
     r"""$g(z) = \lambda \sum_i w_i \lvert z_i \rvert^q$ with $0 < q < 1$ (closed form
     for $q = 1/2$ and $2/3$, safeguarded Newton otherwise). The map jumps from
     0 to $\beta = (2c(1 - q))^{1/(2-q)}$, $c = \gamma\lambda w_i$, at
@@ -1865,25 +1832,8 @@ class Lq(_Pointwise):
     def __init__(self, lam=1.0, q=0.5, weights=None):
         w = _vec(weights)
         super().__init__(_C.lq(float(lam), float(q), w))
-        self.lam = float(lam)
-        self._w = np.ones(1) if w is None else w
-        self._w0 = float(self._w[0]) if self._w.size == 1 else None  # _fields without a matmul
+        self._set_lam(lam, w)
         self._layout = [("weights", self._w.size, w is None or w.size == 1)]
-
-    def _fields(self, gp):
-        f = super()._fields(gp)
-        if not self.lam > 0:
-            f["lam"] = float("nan")
-        else:
-            f["lam"] = (self._w0 * float(gp[0]) if self._w0 is not None else float(self._w @ gp)) / self.lam
-        return f
-
-    def _derived_dparams(self, name, value):
-        if name != "lam":
-            return None
-        if not self.lam > 0:
-            raise ValueError("dparams['lam'] needs lam > 0")
-        return {"weights": self._w * (float(value) / self.lam)}
 
 
 class SCAD(_Pointwise):

@@ -435,7 +435,8 @@ A review of 2026-10-28 checked, operator by operator, that the structure of 1.0.
 - [x] Smaller fixes (PRs #171, #172): `LogPenalty` without a tie when convex; `graph_tv` and `tree_tv` take lists; array tolerances in `fastprox.jax`; no leak message at exit.
 - [x] CI and release (PRs #168, #173): docs deploy on version tags; the `interop` job runs the whole suite; publish-path actions pinned to commits; the arm64 wheel on `macos-15`.
 - [x] Per-row steps on a non-last axis (finding 18, after 1.0.7, unreleased): the prox of the elementwise operators made one call per entry, measured 18× slower than on the last axis (2026-12-12); it walks tiles of the axis by rows now (`prox_driver` in `src/core/driver.hpp`), 18.8 → 2.7 ms on 2000 × 2000 on one thread, about 3× the last axis. `jvp` and `vjp` still make one call per entry there (about 2.4× the last axis): their kernels read the saved point contiguously.
-- [ ] Not done, by choice: the near-copies listed by the audit (`_run_tie`, the `lam` logic, the SVD correction, the conjugate transforms in `driver.hpp`); `Context.step`, never read by the library but public.
+- [x] The Python near-copies of finding 20 (after 1.0.7, unreleased, 2026-12-12): `_Pointwise._run_tie` is `Operator._run` with a `tie` argument, and the `lam` logic of `Soft`, `L1Box` and `Lq` is one mixin (`_Lam`). No change in behaviour or in the call overhead.
+- [ ] Not done, by choice: the other near-copies listed by the audit (the SVD correction, the conjugate transforms in `driver.hpp`); `Context.step`, never read by the library but public.
 - [x] R1: 1.0.7: the version, CHANGELOG, full suites, the sanitizer and ThreadSanitizer builds, the fuzz driver, the `abi` job (no function added), a TestPyPI dry run, timing the CI-built macOS wheel against 1.0.6 (done 2026-12-11: no kernel slower), the tag.
 
 ## Decisions and deviations from the spec
